@@ -1,25 +1,21 @@
 package com.phylogeny.extrabitmanipulation.api.jei.shape;
 
-import mezz.jei.api.IGuiHelper;
-
 import com.phylogeny.extrabitmanipulation.api.jei.InfoRecipeCategoryBase;
-import com.phylogeny.extrabitmanipulation.api.jei.icon.CategoryIconList;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.init.ItemsExtraBitManipulation;
+import mezz.jei.api.helpers.IGuiHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceLocation;
 
-public class ShapeInfoRecipeCategory extends InfoRecipeCategoryBase<ShapeInfoRecipe>
-{
-	public static final String NAME = "shape";
-	public static final String UID = Reference.MOD_ID + NAME;
-	
-	public ShapeInfoRecipeCategory(IGuiHelper guiHelper)
-	{
-		super(guiHelper, new CategoryIconList(0, 0, 16, 16, 870, 870, "textures/jei/graphics/", ShapeInfoRecipe.GRAPHIC_NAMES), NAME, 160, 125);
+/**
+ * ShapeInfoRecipeCategory - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ */
+public class ShapeInfoRecipeCategory extends InfoRecipeCategoryBase<ShapeInfoRecipe> {
+
+	public static final ResourceLocation UID = new ResourceLocation(ExtraBitManipulation.MOD_ID, "shape_info");
+
+	public ShapeInfoRecipeCategory(IGuiHelper guiHelper) {
+		super(guiHelper, UID, "jei.extrabitmanipulation.category.shapes",
+				new ItemStack(ItemsExtraBitManipulation.SCULPTING_LOOP), 160, 100, ShapeInfoRecipe.class);
 	}
-	
-	@Override
-	public String getUid()
-	{
-		return UID;
-	}
-	
 }

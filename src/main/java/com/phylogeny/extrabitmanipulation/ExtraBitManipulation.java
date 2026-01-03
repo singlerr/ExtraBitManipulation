@@ -1,49 +1,39 @@
 package com.phylogeny.extrabitmanipulation;
 
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.Mod.EventHandler;
-import net.minecraftforge.fml.common.SidedProxy;
-import net.minecraftforge.fml.common.event.FMLInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
-import net.minecraftforge.fml.common.network.NetworkRegistry;
-import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
+import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
+import com.phylogeny.extrabitmanipulation.init.BlocksExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.init.ItemsExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.init.ModItemGroups;
+import com.phylogeny.extrabitmanipulation.network.PacketRegistration;
+import com.phylogeny.extrabitmanipulation.screen.ModScreenHandlers;
+import net.fabricmc.api.ModInitializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import com.phylogeny.extrabitmanipulation.proxy.ProxyCommon;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+public class ExtraBitManipulation implements ModInitializer {
+	public static final String MOD_ID = "extrabitmanipulation";
+	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-@Mod(modid = Reference.MOD_ID,
-	 version = Reference.VERSION,
-	 guiFactory = Reference.GUI_FACTORY_CLASSPATH,
-	 acceptedMinecraftVersions = Reference.MC_VERSIONS_ACCEPTED,
-	 updateJSON = Reference.UPDATE_JSON,
-	 dependencies = Reference.DEPENDENCIES)
-public class ExtraBitManipulation
-{
-	@Mod.Instance(Reference.MOD_ID)
-	public static ExtraBitManipulation instance;
-	
-	@SidedProxy(clientSide = Reference.CLIENT_CLASSPATH, serverSide = Reference.COMMON_CLASSPATH)
-	public static ProxyCommon proxy;
-	
-	public static SimpleNetworkWrapper packetNetwork = NetworkRegistry.INSTANCE.newSimpleChannel(Reference.MOD_ID);
-	
-	@EventHandler
-	public void preinit(FMLPreInitializationEvent event)
-	{
-		proxy.preinit(event);
+	@Override
+	public void onInitialize() {
+		LOGGER.info("Initializing Extra Bit Manipulation");
+
+		// 레지스트리 등록
+		BlocksExtraBitManipulation.register();
+		ItemsExtraBitManipulation.register();
+
+		// Creative 탭 등록
+		ModItemGroups.register();
+
+		// Screen Handler 등록
+		ModScreenHandlers.register();
+
+		// ChiselsAndBits API 초기화
+		ChiselsAndBitsAPIAccess.initialize();
+
+		// 네트워킹 등록
+		PacketRegistration.registerPackets();
+
+		LOGGER.info("Extra Bit Manipulation initialization complete");
 	}
-	
-	@EventHandler
-	public void init(@SuppressWarnings("unused") FMLInitializationEvent event)
-	{
-		proxy.init();
-	}
-	
-	@EventHandler
-	public void postinit(@SuppressWarnings("unused") FMLPostInitializationEvent event)
-	{
-		proxy.postinit();
-	}
-	
 }

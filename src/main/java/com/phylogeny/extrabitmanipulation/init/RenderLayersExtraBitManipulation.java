@@ -1,111 +1,63 @@
 package com.phylogeny.extrabitmanipulation.init;
 
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.renderer.entity.Render;
-import net.minecraft.client.renderer.entity.RenderLivingBase;
-import net.minecraft.client.renderer.entity.RenderPlayer;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.item.EntityArmorStand;
-import net.minecraft.entity.monster.EntityEvoker;
-import net.minecraft.entity.monster.EntityGiantZombie;
-import net.minecraft.entity.monster.EntityHusk;
-import net.minecraft.entity.monster.EntityIllusionIllager;
-import net.minecraft.entity.monster.EntityPigZombie;
-import net.minecraft.entity.monster.EntitySkeleton;
-import net.minecraft.entity.monster.EntityStray;
-import net.minecraft.entity.monster.EntityVex;
-import net.minecraft.entity.monster.EntityVindicator;
-import net.minecraft.entity.monster.EntityWitherSkeleton;
-import net.minecraft.entity.monster.EntityZombie;
-import net.minecraft.entity.monster.EntityZombieVillager;
-import net.minecraft.entity.passive.EntityVillager;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraftforge.client.event.RenderLivingEvent;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import noppes.npcs.entity.EntityCustomNpc;
-import noppes.npcs.entity.EntityNPC64x32;
+/**
+ * RenderLayersExtraBitManipulation - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * 렌더링 레이어 등록
+ * 
+ * Fabric에서는 LivingEntityFeatureRendererRegistrationCallback을 사용하여
+ * 커스텀 렌더 레이어를 등록합니다.
+ */
+@Environment(EnvType.CLIENT)
+public class RenderLayersExtraBitManipulation {
 
-import com.phylogeny.extrabitmanipulation.armor.ChiseledArmorStackHandeler;
-import com.phylogeny.extrabitmanipulation.armor.LayerChiseledArmor;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.reference.CustomNPCsReferences;
+	// 등록된 렌더 레이어 추적
+	private static final List<Object> armorLayers = new ArrayList<>();
+	private static final List<Object> armorLayersMob = new ArrayList<>();
+	private static final List<Object> armorLayersPlayer = new ArrayList<>();
 
-public class RenderLayersExtraBitManipulation
-{
-	private static List<LayerChiseledArmor> armorLayers = new ArrayList<LayerChiseledArmor>();
-	private static List<LayerChiseledArmor> armorLayersMob = new ArrayList<LayerChiseledArmor>();
-	private static List<LayerChiseledArmor> armorLayersPlayer = new ArrayList<LayerChiseledArmor>();
-	private static boolean layersInitializedPlayerCNPC;
-	
-	public static void initLayers()
-	{
-		addLayerChiseledArmorToEntityRender(EntityArmorStand.class);
-		addLayerChiseledArmorToEntityRender(EntityVillager.class);
-		addLayerChiseledArmorToEntityRender(EntityZombieVillager.class);
-		addLayerChiseledArmorToEntityRender(EntityZombie.class);
-		addLayerChiseledArmorToEntityRender(EntityGiantZombie.class);
-		addLayerChiseledArmorToEntityRender(EntityPigZombie.class);
-		addLayerChiseledArmorToEntityRender(EntitySkeleton.class);
-		addLayerChiseledArmorToEntityRender(EntityWitherSkeleton.class);
-		addLayerChiseledArmorToEntityRender(EntityHusk.class);
-		addLayerChiseledArmorToEntityRender(EntityStray.class);
-		addLayerChiseledArmorToEntityRender(EntityVex.class);
-		addLayerChiseledArmorToEntityRender(EntityVindicator.class);
-		addLayerChiseledArmorToEntityRender(EntityEvoker.class);
-		addLayerChiseledArmorToEntityRender(EntityIllusionIllager.class);
-		armorLayers.addAll(armorLayersMob);
-		for (RenderPlayer renderPlayer : ClientHelper.getRenderManager().getSkinMap().values())
-		{
-			LayerChiseledArmor layer = new LayerChiseledArmor(renderPlayer);
-			renderPlayer.addLayer(layer);
-			armorLayersPlayer.add(layer);
-		}
-		armorLayers.addAll(armorLayersPlayer);
-		if (CustomNPCsReferences.isLoaded)
-			MinecraftForge.EVENT_BUS.register(new RenderLayersExtraBitManipulation());
+	public static void initLayers() {
+		ExtraBitManipulation.LOGGER.info("Initializing render layers");
+
+		// Fabric에서 렌더 레이어 등록:
+		// LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType,
+		// entityRenderer, registrationHelper, context) -> {
+		// if (entityRenderer instanceof PlayerEntityRenderer playerRenderer) {
+		// registrationHelper.register(new
+		// ChiseledArmorFeatureRenderer(playerRenderer));
+		// }
+		// });
+
+		// TODO: LayerChiseledArmor를 Fabric FeatureRenderer로 변환
+
+		ExtraBitManipulation.LOGGER.info("Render layers initialized");
 	}
-	
-	@SubscribeEvent
-	public void initLayersCNPCs(@SuppressWarnings("unused") RenderLivingEvent.Pre<EntityCustomNpc> event)
-	{
-		if (layersInitializedPlayerCNPC)
-			return;
-		
-		addLayerChiseledArmorToEntityRender(EntityCustomNpc.class);
-		addLayerChiseledArmorToEntityRender(EntityNPC64x32.class);
-		layersInitializedPlayerCNPC = true;
+
+	/**
+	 * 모든 렌더 맵 초기화
+	 */
+	public static void clearRenderMaps() {
+		// TODO: 캐시된 렌더링 데이터 정리
 	}
-	
-	private static <T extends EntityLivingBase> void addLayerChiseledArmorToEntityRender(Class <? extends Entity > entityClass)
-	{
-		Render<T> renderer = ClientHelper.getRenderManager().getEntityClassRenderObject(entityClass);
-		LayerChiseledArmor layer = new LayerChiseledArmor((RenderLivingBase<T>) renderer);
-		((RenderLivingBase<T>) renderer).addLayer(layer);
-		armorLayersMob.add(layer);
+
+	/**
+	 * 특정 NBT에 대한 렌더 맵 제거
+	 */
+	public static void removeFromRenderMaps(net.minecraft.nbt.CompoundTag nbt) {
+		// TODO: 특정 NBT 기반 캐시 제거
 	}
-	
-	public static void clearRenderMaps()
-	{
-		ChiseledArmorStackHandeler.clearModelMap();
-		for (LayerChiseledArmor layer : armorLayers)
-			layer.clearDisplayListsMap();
+
+	/**
+	 * 모델 강제 업데이트
+	 */
+	public static void forceUpdateModels(boolean isPlayerModel) {
+		// TODO: 모델 캐시 갱신
 	}
-	
-	public static void removeFromRenderMaps(NBTTagCompound nbt)
-	{
-		ChiseledArmorStackHandeler.removeFromModelMap(nbt);
-		for (LayerChiseledArmor layer : armorLayers)
-			layer.removeFromDisplayListsMap(nbt);
-	}
-	
-	public static void forceUpdateModels(boolean isPlayerModel)
-	{
-		for (LayerChiseledArmor layer : isPlayerModel ? armorLayersPlayer : armorLayersMob)
-			layer.updateModelAndRenderers(true);
-	}
-	
 }

@@ -2,24 +2,18 @@ package com.phylogeny.extrabitmanipulation.item;
 
 import net.minecraft.item.Item;
 
-import com.phylogeny.extrabitmanipulation.client.CreativeTabExtraBitManipulation;
+/**
+ * Extra Bit Manipulation 아이템 베이스 클래스
+ * 
+ * Forge ItemExtraBitManipulationBase를 1.20.4 Fabric으로 포팅
+ */
+public class ItemExtraBitManipulationBase extends Item {
 
-public class ItemExtraBitManipulationBase extends Item
-{
-	private String name;
-	
-	@SuppressWarnings("null")
-	public ItemExtraBitManipulationBase(String name)
-	{
-		this.name = name;
-		setRegistryName(name);
-		setUnlocalizedName(getRegistryName().toString());
-		setCreativeTab(CreativeTabExtraBitManipulation.CREATIVE_TAB);
+	public ItemExtraBitManipulationBase(Settings settings) {
+		super(settings);
 	}
-	
-	public String getName()
-	{
-		return name;
+
+	public ItemExtraBitManipulationBase() {
+		this(new Settings());
 	}
-	
 }

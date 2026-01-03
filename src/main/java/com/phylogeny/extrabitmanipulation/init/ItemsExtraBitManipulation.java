@@ -1,94 +1,67 @@
 package com.phylogeny.extrabitmanipulation.init;
 
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemArmor.ArmorMaterial;
-import net.minecraft.item.ItemBlock;
-import net.minecraftforge.event.RegistryEvent;
-import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.Side;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.item.*;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 
-import com.phylogeny.extrabitmanipulation.config.ConfigProperty;
-import com.phylogeny.extrabitmanipulation.config.ConfigShapeRender;
-import com.phylogeny.extrabitmanipulation.config.ConfigShapeRenderPair;
-import com.phylogeny.extrabitmanipulation.item.ItemBitWrench;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorMovingPart;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
-import com.phylogeny.extrabitmanipulation.item.ItemExtraBitManipulationBase;
-import com.phylogeny.extrabitmanipulation.item.ItemModelingTool;
-import com.phylogeny.extrabitmanipulation.item.ItemSculptingTool;
-import com.phylogeny.extrabitmanipulation.reference.Configs;
+/**
+ * ItemsExtraBitManipulation - Fabric 1.20.4 (Mojang Official Mappings)
+ */
+public class ItemsExtraBitManipulation {
+	// 기본 아이템
+	public static Item DIAMOND_NUGGET;
+	public static Item BIT_WRENCH;
+	public static Item SCULPTING_LOOP;
+	public static Item SCULPTING_SQUARE;
+	public static Item SCULPTING_SPADE_CURVED;
+	public static Item SCULPTING_SPADE_SQUARED;
+	public static Item MODELING_TOOL;
 
-public class ItemsExtraBitManipulation
-{
-	private static boolean clientSide;
-	public static Item diamondNugget, bitWrench, sculptingLoop, sculptingSquare, sculptingSpadeCurved, sculptingSpadeSquared, modelingTool,
-						modelingToolHead, bitWrenchHead, sculptingLoopHead, sculptingSquareHead, sculptingSpadeCurvedHead,
-						sculptingSpadeSquaredHead, chiseledHelmetDiamond, chiseledChestplateDiamond, chiseledLeggingsDiamond, chiseledBootsDiamond,
-						chiseledHelmetIron, chiseledChestplateIron, chiseledLeggingsIron, chiseledBootsIron;
-	
-	public static void itemsInit(FMLPreInitializationEvent event)
-	{
-		chiseledHelmetDiamond = new ItemChiseledArmor("chiseled_helmet", ArmorMaterial.DIAMOND, ArmorType.HELMET, ArmorMovingPart.HEAD);
-		chiseledChestplateDiamond = new ItemChiseledArmor("chiseled_chestplate", ArmorMaterial.DIAMOND, ArmorType.CHESTPLATE,
-				ArmorMovingPart.TORSO, ArmorMovingPart.ARM_RIGHT, ArmorMovingPart.ARM_LEFT);
-		chiseledLeggingsDiamond = new ItemChiseledArmor("chiseled_leggings", ArmorMaterial.DIAMOND, ArmorType.LEGGINGS,
-				ArmorMovingPart.PELVIS, ArmorMovingPart.LEG_RIGHT, ArmorMovingPart.LEG_LEFT);
-		chiseledBootsDiamond = new ItemChiseledArmor("chiseled_boots", ArmorMaterial.DIAMOND,
-				ArmorType.BOOTS, ArmorMovingPart.FOOT_RIGHT, ArmorMovingPart.FOOT_LEFT);
-		chiseledHelmetIron = new ItemChiseledArmor("chiseled_helmet_iron", ArmorMaterial.IRON, ArmorType.HELMET, ArmorMovingPart.HEAD);
-		chiseledChestplateIron = new ItemChiseledArmor("chiseled_chestplate_iron", ArmorMaterial.IRON, ArmorType.CHESTPLATE,
-				ArmorMovingPart.TORSO, ArmorMovingPart.ARM_RIGHT, ArmorMovingPart.ARM_LEFT);
-		chiseledLeggingsIron = new ItemChiseledArmor("chiseled_leggings_iron", ArmorMaterial.IRON, ArmorType.LEGGINGS,
-				ArmorMovingPart.PELVIS, ArmorMovingPart.LEG_RIGHT, ArmorMovingPart.LEG_LEFT);
-		chiseledBootsIron = new ItemChiseledArmor("chiseled_boots_iron", ArmorMaterial.IRON,
-				ArmorType.BOOTS, ArmorMovingPart.FOOT_RIGHT, ArmorMovingPart.FOOT_LEFT);
-		diamondNugget = new ItemExtraBitManipulationBase("diamond_nugget");
-		bitWrench = new ItemBitWrench("bit_wrench");
-		sculptingLoop = new ItemSculptingTool(true, true, "sculpting_loop");
-		sculptingSquare = new ItemSculptingTool(false, true, "sculpting_square");
-		sculptingSpadeCurved = new ItemSculptingTool(true, false, "sculpting_spade_curved");
-		sculptingSpadeSquared = new ItemSculptingTool(false, false, "sculpting_spade_squared");
-		modelingTool = new ItemModelingTool("modeling_tool");
-		modelingToolHead = new ItemExtraBitManipulationBase("modeling_tool_head"); 
-		bitWrenchHead = new ItemExtraBitManipulationBase("bit_wrench_head"); 
-		sculptingLoopHead = new ItemExtraBitManipulationBase("sculpting_loop_head");
-		sculptingSquareHead = new ItemExtraBitManipulationBase("sculpting_square_head");
-		sculptingSpadeCurvedHead = new ItemExtraBitManipulationBase("sculpting_spade_curved_head");
-		sculptingSpadeSquaredHead = new ItemExtraBitManipulationBase("sculpting_spade_squared_head");
-		initBitToolProperties(bitWrench, "Bit Wrench");
-		initBitToolProperties(sculptingLoop, "Curved Sculpting Wire");
-		initBitToolProperties(sculptingSquare, "Straight Sculpting Wire");
-		initBitToolProperties(sculptingSpadeCurved, "Curved Sculpting Spade");
-		initBitToolProperties(sculptingSpadeSquared, "Flat Sculpting Spade");
-		initBitToolProperties(modelingTool, "Modeling Tool");
-		clientSide = event.getSide() == Side.CLIENT;
+	// 도구 헤드
+	public static Item MODELING_TOOL_HEAD;
+	public static Item BIT_WRENCH_HEAD;
+	public static Item SCULPTING_LOOP_HEAD;
+	public static Item SCULPTING_SQUARE_HEAD;
+	public static Item SCULPTING_SPADE_CURVED_HEAD;
+	public static Item SCULPTING_SPADE_SQUARED_HEAD;
+
+	// 치즐드 갑옷은 추후 구현
+
+	public static void register() {
+		ExtraBitManipulation.LOGGER.info("Registering items");
+
+		// 기본 아이템
+		DIAMOND_NUGGET = register("diamond_nugget", new ItemExtraBitManipulationBase());
+
+		// 도구들
+		BIT_WRENCH = register("bit_wrench", new ItemBitWrench());
+		SCULPTING_LOOP = register("sculpting_loop", new ItemSculptingTool(true, true));
+		SCULPTING_SQUARE = register("sculpting_square", new ItemSculptingTool(false, true));
+		SCULPTING_SPADE_CURVED = register("sculpting_spade_curved", new ItemSculptingTool(true, false));
+		SCULPTING_SPADE_SQUARED = register("sculpting_spade_squared", new ItemSculptingTool(false, false));
+		MODELING_TOOL = register("modeling_tool", new ItemModelingTool());
+
+		// 도구 헤드 (장식용 아이템)
+		MODELING_TOOL_HEAD = register("modeling_tool_head", new ItemExtraBitManipulationBase());
+		BIT_WRENCH_HEAD = register("bit_wrench_head", new ItemExtraBitManipulationBase());
+		SCULPTING_LOOP_HEAD = register("sculpting_loop_head", new ItemExtraBitManipulationBase());
+		SCULPTING_SQUARE_HEAD = register("sculpting_square_head", new ItemExtraBitManipulationBase());
+		SCULPTING_SPADE_CURVED_HEAD = register("sculpting_spade_curved_head", new ItemExtraBitManipulationBase());
+		SCULPTING_SPADE_SQUARED_HEAD = register("sculpting_spade_squared_head", new ItemExtraBitManipulationBase());
+
+		// 블록 아이템
+		Registry.register(BuiltInRegistries.ITEM,
+				new ResourceLocation(ExtraBitManipulation.MOD_ID, "bodypart_template"),
+				new BlockItem(BlocksExtraBitManipulation.BODY_PART_TEMPLATE, new Item.Properties()));
+
+		ExtraBitManipulation.LOGGER.info("Items registered");
 	}
-	
-	private static void initBitToolProperties(Item item, String itemTitle)
-	{
-		boolean isSculptingTool = item instanceof ItemSculptingTool;
-		Configs.itemPropertyMap.put(item, new ConfigProperty(itemTitle, true, isSculptingTool ? 2000000 : (item instanceof ItemBitWrench ? 5000 : 1000)));
-		if (isSculptingTool)
-		{
-			ItemSculptingTool itemTool = (ItemSculptingTool) item;
-			ConfigShapeRender boundingBox = itemTool.removeBits() ? Configs.itemShapes[0] : Configs.itemShapes[1];
-			Configs.itemShapeMap.put(item, new ConfigShapeRenderPair(boundingBox, itemTool.removeBits() ? Configs.itemShapes[2] : Configs.itemShapes[3]));
-		}
+
+	private static Item register(String name, Item item) {
+		return Registry.register(BuiltInRegistries.ITEM, new ResourceLocation(ExtraBitManipulation.MOD_ID, name), item);
 	}
-	
-	@SubscribeEvent
-	public void registerItems(RegistryEvent.Register<Item> event)
-	{
-		event.getRegistry().registerAll(diamondNugget, bitWrench, sculptingLoop, sculptingSquare, sculptingSpadeCurved,
-				sculptingSpadeSquared, modelingTool, modelingToolHead, bitWrenchHead, sculptingLoopHead, sculptingSquareHead,
-				sculptingSpadeCurvedHead, sculptingSpadeSquaredHead, chiseledHelmetDiamond, chiseledChestplateDiamond, chiseledLeggingsDiamond,
-				chiseledBootsDiamond, chiseledHelmetIron, chiseledChestplateIron, chiseledLeggingsIron, chiseledBootsIron,
-				(new ItemBlock(BlocksExtraBitManipulation.bodyPartTemplate)).setRegistryName(BlocksExtraBitManipulation.bodyPartTemplate.getRegistryName()));
-		
-		if (clientSide)
-			ModelRegistration.registerItemModels();
-	}
-	
 }

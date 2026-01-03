@@ -3,186 +3,153 @@ package com.phylogeny.extrabitmanipulation.helper;
 import javax.annotation.Nullable;
 
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
-import com.phylogeny.extrabitmanipulation.armor.capability.ChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.armor.capability.IChiseledArmorSlotsHandler;
 import com.phylogeny.extrabitmanipulation.item.ItemBitToolBase;
 import com.phylogeny.extrabitmanipulation.item.ItemBitWrench;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
 import com.phylogeny.extrabitmanipulation.item.ItemModelingTool;
 import com.phylogeny.extrabitmanipulation.item.ItemSculptingTool;
-import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
-
 import mod.chiselsandbits.api.ItemType;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
 
-public class ItemStackHelper
-{
-	
-	public static NBTTagCompound initNBT(ItemStack stack)
-	{
-		if (!stack.hasTagCompound())
-			stack.setTagCompound(new NBTTagCompound());
-		
-		return stack.getTagCompound();
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.CompoundTag;
+
+/**
+ * ItemStackHelper - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ * 
+ * NBT 관리 및 아이템 타입 확인을 담당하는 Helper 클래스
+ */
+public class ItemStackHelper {
+
+	// ==================== NBT 관리 ====================
+
+	public static CompoundTag initNBT(ItemStack stack) {
+		return stack.getOrCreateTag();
 	}
-	
-	public static int getInt(NBTTagCompound nbt, int intValue, String key)
-	{
-		if (nbt != null && nbt.hasKey(key))
-			intValue = nbt.getInteger(key);
-		
-		return intValue;
+
+	public static int getInt(@Nullable CompoundTag nbt, int defaultValue, String key) {
+		if (nbt != null && nbt.contains(key)) {
+			return nbt.getInt(key);
+		}
+		return defaultValue;
 	}
-	
-	public static void setInt(EntityPlayer player, ItemStack stack, int intValue, String key)
-	{
-		NBTTagCompound nbt = initNBT(stack);
-		nbt.setInteger(key, intValue);
-		player.inventoryContainer.detectAndSendChanges();
+
+	public static void setInt(Player player, ItemStack stack, int value, String key) {
+		CompoundTag nbt = initNBT(stack);
+		nbt.putInt(key, value);
 	}
-	
-	public static boolean getBoolean(NBTTagCompound nbt, boolean booleanValue, String key)
-	{
-		if (nbt != null && nbt.hasKey(key))
-			booleanValue = nbt.getBoolean(key);
-		
-		return booleanValue;
+
+	public static boolean getBoolean(@Nullable CompoundTag nbt, boolean defaultValue, String key) {
+		if (nbt != null && nbt.contains(key)) {
+			return nbt.getBoolean(key);
+		}
+		return defaultValue;
 	}
-	
-	public static void setBoolean(EntityPlayer player, ItemStack stack, boolean booleanValue, String key)
-	{
-		NBTTagCompound nbt = initNBT(stack);
-		nbt.setBoolean(key, booleanValue);
-		player.inventoryContainer.detectAndSendChanges();
+
+	public static void setBoolean(Player player, ItemStack stack, boolean value, String key) {
+		CompoundTag nbt = initNBT(stack);
+		nbt.putBoolean(key, value);
 	}
-	
-	public static ItemStack getStack(@Nullable NBTTagCompound nbt, String key)
-	{
+
+	public static ItemStack getStack(@Nullable CompoundTag nbt, String key) {
 		return nbt != null ? loadStackFromNBT(nbt, key) : ItemStack.EMPTY;
 	}
-	
-	public static void setStack(EntityPlayer player, ItemStack stack, ItemStack stackToSet, String key)
-	{
-		NBTTagCompound nbt = initNBT(stack);
-		saveStackToNBT(nbt, stackToSet, key);
-		player.inventoryContainer.detectAndSendChanges();
+
+	public static void setStack(Player player, ItemStack stack, @Nullable ItemStack stackToSet, String key) {
+		CompoundTag nbt = initNBT(stack);
+		if (stackToSet != null && !stackToSet.isEmpty()) {
+			saveStackToNBT(nbt, stackToSet, key);
+		} else {
+			nbt.remove(key);
+		}
 	}
-	
-	public static void saveStackToNBT(NBTTagCompound nbt, ItemStack stack, String key)
-	{
-		NBTTagCompound nbt2 = new NBTTagCompound();
-		stack.writeToNBT(nbt2);
-		nbt.setTag(key, nbt2);
+
+	public static void saveStackToNBT(CompoundTag nbt, ItemStack stack, String key) {
+		CompoundTag stackNbt = new CompoundTag();
+		stack.save(stackNbt);
+		nbt.put(key, stackNbt);
 	}
-	
-	public static ItemStack loadStackFromNBT(NBTTagCompound nbt, String key)
-	{
-		ItemStack stack = ItemStack.EMPTY;
-		if (nbt.hasKey(key))
-			stack = new ItemStack((NBTTagCompound) nbt.getTag(key));
-		
-		return stack;
+
+	public static ItemStack loadStackFromNBT(CompoundTag nbt, String key) {
+		if (nbt.contains(key)) {
+			return ItemStack.of(nbt.getCompound(key));
+		}
+		return ItemStack.EMPTY;
 	}
-	
-	@SuppressWarnings("null")
-	public static boolean hasKey(ItemStack stack, String key)
-	{
-		return stack.hasTagCompound() && stack.getTagCompound().hasKey(key);
+
+	public static boolean hasKey(ItemStack stack, String key) {
+		return stack.hasTag() && stack.getTag().contains(key);
 	}
-	
-	public static NBTTagCompound getNBT(ItemStack stack)
-	{
-		return stack.getTagCompound();
+
+	@Nullable
+	public static CompoundTag getNBT(ItemStack stack) {
+		return stack.getTag();
 	}
-	
-	public static NBTTagCompound getNBTOrNew(ItemStack stack)
-	{
-		return stack.hasTagCompound() ? stack.getTagCompound() : new NBTTagCompound();
+
+	public static CompoundTag getNBTOrNew(ItemStack stack) {
+		return stack.hasTag() ? stack.getTag() : new CompoundTag();
 	}
-	
-	public static boolean isModelingToolStack(ItemStack stack)
-	{
+
+	// ==================== 아이템 타입 확인 ====================
+
+	public static boolean isModelingToolStack(ItemStack stack) {
 		return isModelingToolItem(stack.getItem());
 	}
-	
-	public static boolean isModelingToolItem(Item item)
-	{
-		return item != null && item instanceof ItemModelingTool;
+
+	public static boolean isModelingToolItem(Item item) {
+		return item instanceof ItemModelingTool;
 	}
-	
-	public static boolean isSculptingToolStack(ItemStack stack)
-	{
+
+	public static boolean isSculptingToolStack(ItemStack stack) {
 		return isSculptingToolItem(stack.getItem());
 	}
-	
-	public static boolean isSculptingToolItem(Item item)
-	{
-		return item != null && item instanceof ItemSculptingTool;
+
+	public static boolean isSculptingToolItem(Item item) {
+		return item instanceof ItemSculptingTool;
 	}
-	
-	public static boolean isBitToolStack(ItemStack stack)
-	{
+
+	public static boolean isBitToolStack(ItemStack stack) {
 		return isBitToolItem(stack.getItem());
 	}
-	
-	public static boolean isBitToolItem(Item item)
-	{
-		return item != null && item instanceof ItemBitToolBase;
+
+	public static boolean isBitToolItem(Item item) {
+		return item instanceof ItemBitToolBase;
 	}
-	
-	public static boolean isBitWrenchStack(ItemStack stack)
-	{
+
+	public static boolean isBitWrenchStack(ItemStack stack) {
 		return isBitWrenchItem(stack.getItem());
 	}
-	
-	public static boolean isBitWrenchItem(Item item)
-	{
-		return item != null && item instanceof ItemBitWrench;
+
+	public static boolean isBitWrenchItem(Item item) {
+		return item instanceof ItemBitWrench;
 	}
-	
-	public static boolean isChiseledArmorStack(ItemStack stack)
-	{
-		return isChiseledArmorItem(stack.getItem());
+
+	// TODO: ItemChiseledArmor 포팅 후 추가
+	public static boolean isChiseledArmorStack(ItemStack stack) {
+		return false;
 	}
-	
-	public static boolean isChiseledArmorItem(Item item)
-	{
-		return item != null && item instanceof ItemChiseledArmor;
+
+	public static boolean isChiseledArmorItem(Item item) {
+		return false;
 	}
-	
-	public static boolean isDesignStack(ItemStack stack)
-	{
-		return isDesignItemType(ChiselsAndBitsAPIAccess.apiInstance.getItemType(stack));
+
+	public static boolean isDesignStack(ItemStack stack) {
+		return isDesignItemType(ChiselsAndBitsAPIAccess.getApiInstance().getItemType(stack));
 	}
-	
-	public static boolean isDesignItemType(ItemType itemType)
-	{
-		return itemType == ItemType.MIRROR_DESIGN || itemType == ItemType.NEGATIVE_DESIGN || itemType == ItemType.POSITIVE_DESIGN;
+
+	public static boolean isDesignItemType(ItemType itemType) {
+		return itemType == ItemType.MIRROR_DESIGN ||
+				itemType == ItemType.NEGATIVE_DESIGN ||
+				itemType == ItemType.POSITIVE_DESIGN;
 	}
-	
-	public static NBTTagCompound getArmorData(NBTTagCompound armorNbt)
-	{
-		return armorNbt.getCompoundTag(NBTKeys.ARMOR_DATA);
+
+	// ==================== Armor 데이터 ====================
+
+	public static CompoundTag getArmorData(CompoundTag armorNbt) {
+		return armorNbt.getCompound("ArmorData");
 	}
-	
-	public static ItemStack getChiseledArmorStack(EntityPlayer player, @Nullable ArmorType armorType, int indexArmorSet)
-	{
-		if (armorType == null)
-			return player.getHeldItemMainhand();
-		else if (indexArmorSet == 0)
-			return player.getItemStackFromSlot(armorType.getEquipmentSlot());
-		
-		IChiseledArmorSlotsHandler cap = ChiseledArmorSlotsHandler.getCapability(player);
-		return cap == null ? ItemStack.EMPTY : cap.getStackInSlot(armorType.getSlotIndex(indexArmorSet));
+
+	public static boolean isChiseledArmorNotEmpty(ItemStack stack) {
+		return getArmorData(getNBTOrNew(stack)).getBoolean("ArmorNotEmpty");
 	}
-	
-	public static boolean isChiseledArmorNotEmpty(ItemStack stack)
-	{
-		return getArmorData(getNBTOrNew(stack)).getBoolean(NBTKeys.ARMOR_NOT_EMPTY);
-	}
-	
 }

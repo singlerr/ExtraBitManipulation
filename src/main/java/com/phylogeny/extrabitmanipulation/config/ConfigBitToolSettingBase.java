@@ -1,45 +1,43 @@
 package com.phylogeny.extrabitmanipulation.config;
 
-public class ConfigBitToolSettingBase<T> extends ConfigNamed
-{
-	protected T value, defaultValue;
-	private boolean perTool, displayInChat;
-	
-	public ConfigBitToolSettingBase(String name, boolean perTool, boolean displayInChat)
-	{
-		super(name);
-		this.perTool = perTool;
-		this.displayInChat = displayInChat;
+/**
+ * ConfigBitToolSettingBase - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * 비트 도구 설정의 기본 클래스
+ */
+public abstract class ConfigBitToolSettingBase implements ConfigNamed {
+	protected final String name;
+	protected final String key;
+	protected final String tooltipKey;
+
+	public ConfigBitToolSettingBase(String name, String key, String tooltipKey) {
+		this.name = name;
+		this.key = key;
+		this.tooltipKey = tooltipKey;
 	}
-	
-	public boolean isPerTool()
-	{
-		return perTool;
+
+	public ConfigBitToolSettingBase(String name, String key) {
+		this(name, key, "tooltip.extrabitmanipulation." + key);
 	}
-	
-	public boolean shouldDisplayInChat()
-	{
-		return displayInChat;
+
+	@Override
+	public String getName() {
+		return name;
 	}
-	
-	public T getDefaultValue()
-	{
-		return defaultValue;
+
+	@Override
+	public String getKey() {
+		return key;
 	}
-	
-	public T getValue()
-	{
-		return value;
+
+	public String getTooltipKey() {
+		return tooltipKey;
 	}
-	
-	public void setValue(T value)
-	{
-		this.value = value;
+
+	/**
+	 * NBT 키 가져오기
+	 */
+	public String getNbtKey() {
+		return key;
 	}
-	
-	public boolean isAtDefaultValue()
-	{
-		return value.equals(defaultValue);
-	}
-	
 }

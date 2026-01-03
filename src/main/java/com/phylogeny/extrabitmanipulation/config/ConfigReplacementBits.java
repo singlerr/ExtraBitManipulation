@@ -1,63 +1,25 @@
 package com.phylogeny.extrabitmanipulation.config;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
 
-public class ConfigReplacementBits
-{
-	private ConfigBitStack defaultReplacementBit;
-	private boolean useDefaultReplacementBit, useAnyBitsAsReplacements, useAirAsReplacement;
-	
-	public ConfigReplacementBits() {}
-	
-	public ConfigReplacementBits(ConfigBitStack defaultReplacementBit, boolean useDefaultReplacementBit,
-			boolean useAnyBitsAsReplacements, boolean useAirAsReplacement)
-	{
-		this.defaultReplacementBit = defaultReplacementBit;
-		this.useDefaultReplacementBit = useDefaultReplacementBit;
-		this.useAnyBitsAsReplacements = useAnyBitsAsReplacements;
-		this.useAirAsReplacement = useAirAsReplacement;
+/**
+ * ConfigReplacementBits - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * 비트 교체 관련 설정
+ */
+public class ConfigReplacementBits {
+	private BlockState replacementState = Blocks.AIR.defaultBlockState();
+
+	public BlockState getReplacementState() {
+		return replacementState;
 	}
-	
-	public void toBytes(ByteBuf buffer)
-	{
-		ByteBufUtils.writeItemStack(buffer, defaultReplacementBit.getDefaultValue());
-		buffer.writeBoolean(useDefaultReplacementBit);
-		buffer.writeBoolean(useAnyBitsAsReplacements);
-		buffer.writeBoolean(useAirAsReplacement);
+
+	public void setReplacementState(BlockState state) {
+		this.replacementState = state;
 	}
-	
-	public void fromBytes(ByteBuf buffer)
-	{
-		defaultReplacementBit = new ConfigBitStack(ByteBufUtils.readItemStack(buffer));
-		useDefaultReplacementBit = buffer.readBoolean();
-		useAnyBitsAsReplacements = buffer.readBoolean();
-		useAirAsReplacement = buffer.readBoolean();
+
+	public static ConfigReplacementBits createDefault() {
+		return new ConfigReplacementBits();
 	}
-	
-	public void initDefaultReplacementBit()
-	{
-		defaultReplacementBit.init();
-	}
-	
-	public ConfigBitStack getDefaultReplacementBit()
-	{
-		return defaultReplacementBit;
-	}
-	
-	public boolean useDefaultReplacementBit()
-	{
-		return useDefaultReplacementBit;
-	}
-	
-	public boolean useAnyBitsAsReplacements()
-	{
-		return useAnyBitsAsReplacements;
-	}
-	
-	public boolean useAirAsReplacement()
-	{
-		return useAirAsReplacement;
-	}
-	
 }

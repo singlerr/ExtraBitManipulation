@@ -1,27 +1,27 @@
 package com.phylogeny.extrabitmanipulation.shape;
 
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
 
-public class Cylinder extends SymmetricalShape
-{
+/**
+ * Cylinder - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ */
+public class Cylinder extends SymmetricalShape {
 	private float diameterSq, diameterInsetSq;
-	
+
 	@Override
 	public void init(float centerX, float centerY, float centerZ, float radius, int direction,
-			boolean sculptHollowShape, float wallThickness, boolean openEnds)
-	{
+			boolean sculptHollowShape, float wallThickness, boolean openEnds) {
 		super.init(centerX, centerY, centerZ, radius, direction, sculptHollowShape, wallThickness, openEnds);
 		diameterSq = semiDiameter * semiDiameter;
 		diameterInsetSq = semiDiameterInset * semiDiameterInset;
 	}
-	
+
 	@Override
-	public boolean isPointInsideShape(BlockPos pos, int i, int j, int k)
-	{
+	public boolean isPointInsideShape(BlockPos pos, int i, int j, int k) {
 		float y = getBitPosY(pos, i, j, k);
 		if (isPointOffLine(y, centerY, semiDiameter))
 			return false;
-		
+
 		float dx = getBitPosDiffX(pos, i, j, centerX);
 		float dz = getBitPosDiffZ(pos, j, k, centerZ);
 		float dist = dx * dx + dz * dz;
@@ -29,10 +29,8 @@ public class Cylinder extends SymmetricalShape
 		return sculptHollowShape ? inShape && !(isPointInCircle(diameterInsetSq, dist)
 				&& (openEnds || !(isPointOffLine(y, centerY, semiDiameterInset)))) : inShape;
 	}
-	
-	private boolean isPointInCircle(float semiDiameter, float dist)
-	{
+
+	private boolean isPointInCircle(float semiDiameter, float dist) {
 		return dist <= semiDiameter;
 	}
-	
 }

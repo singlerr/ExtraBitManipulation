@@ -1,68 +1,63 @@
 package com.phylogeny.extrabitmanipulation.api.jei;
 
-import javax.annotation.Nullable;
+import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.helpers.IGuiHelper;
+import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.category.IRecipeCategory;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
-import mezz.jei.api.IGuiHelper;
-import mezz.jei.api.gui.IDrawable;
-import mezz.jei.api.gui.IGuiItemStackGroup;
-import mezz.jei.api.gui.IRecipeLayout;
-import mezz.jei.api.ingredients.IIngredients;
-import mezz.jei.api.recipe.IRecipeCategory;
-import mezz.jei.api.recipe.IRecipeWrapper;
+/**
+ * InfoRecipeCategoryBase - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ * 
+ * JEI 정보 레시피 카테고리의 기본 클래스
+ */
+public abstract class InfoRecipeCategoryBase<T extends InfoRecipeBase> implements IRecipeCategory<T> {
 
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+	protected final IGuiHelper guiHelper;
+	protected final IDrawable background;
+	protected final IDrawable icon;
+	protected final Component title;
+	protected final ResourceLocation uid;
+	protected final RecipeType<T> recipeType;
 
-public abstract class InfoRecipeCategoryBase<T extends IRecipeWrapper> implements IRecipeCategory
-{
-	private final IDrawable background, icon;
-	private final String localizedName;
-	private final int recipeWidth, recipeHeight;
-	
-	public InfoRecipeCategoryBase(IGuiHelper guiHelper, IDrawable icon, String name, int width, int height)
-	{
-		recipeWidth = width;
-		recipeHeight = height;
-		background = guiHelper.createBlankDrawable(recipeWidth, recipeHeight);
-		localizedName = Translator.translateToLocal("jei." + Reference.MOD_ID + ".category." + name);
-		this.icon = icon;
+	public InfoRecipeCategoryBase(IGuiHelper guiHelper, ResourceLocation uid, String titleKey,
+			ItemStack iconStack, int width, int height, Class<T> recipeClass) {
+		this.guiHelper = guiHelper;
+		this.uid = uid;
+		this.title = Component.translatable(titleKey);
+		this.background = guiHelper.createBlankDrawable(width, height);
+		this.icon = guiHelper.createDrawableIngredient(
+				mezz.jei.api.constants.VanillaTypes.ITEM_STACK, iconStack);
+		this.recipeType = RecipeType.create(uid.getNamespace(), uid.getPath(), recipeClass);
 	}
-	
+
 	@Override
-	public String getTitle()
-	{
-		return localizedName;
+	public RecipeType<T> getRecipeType() {
+		return recipeType;
 	}
-	
-	@Nullable
+
 	@Override
-	public IDrawable getIcon()
-	{
-		return icon;
+	public Component getTitle() {
+		return title;
 	}
-	
+
 	@Override
-	public IDrawable getBackground()
-	{
+	public IDrawable getBackground() {
 		return background;
 	}
-	
+
 	@Override
-	public void setRecipe(IRecipeLayout recipeLayout, IRecipeWrapper recipeWrapper, IIngredients ingredients)
-	{
-		IGuiItemStackGroup guiItemStacks = recipeLayout.getItemStacks();
-		guiItemStacks.init(0, true, getSlotPosX(), 0);
-		guiItemStacks.set(ingredients);
+	public IDrawable getIcon() {
+		return icon;
 	}
-	
-	protected int getSlotPosX()
-	{
-		return 47;
-	}
-	
+
 	@Override
-	public String getModName()
-	{
-		return Reference.MOD_NAME;
+	public void draw(T recipe, IRecipeSlotsView recipeSlotsView, GuiGraphics guiGraphics, double mouseX,
+			double mouseY) {
+		recipe.draw(guiGraphics);
 	}
-	
 }

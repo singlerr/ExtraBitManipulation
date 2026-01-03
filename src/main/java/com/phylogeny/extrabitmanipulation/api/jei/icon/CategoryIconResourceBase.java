@@ -1,34 +1,33 @@
 package com.phylogeny.extrabitmanipulation.api.jei.icon;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 
-public abstract class CategoryIconResourceBase extends CategoryIconBase
-{
-	private int textureWidth, textureHeight, u, v;
-	
-	public CategoryIconResourceBase(int u, int v, int width, int height, int textureWidth, int textureHeight)
-	{
+/**
+ * CategoryIconResourceBase - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ * 
+ * 리소스 텍스처 기반 카테고리 아이콘
+ */
+public class CategoryIconResourceBase extends CategoryIconBase {
+
+	protected final ResourceLocation texture;
+	protected final int u;
+	protected final int v;
+	protected final int textureWidth;
+	protected final int textureHeight;
+
+	public CategoryIconResourceBase(ResourceLocation texture, int width, int height,
+			int u, int v, int textureWidth, int textureHeight) {
 		super(width, height);
-		this.textureWidth = textureWidth;
-		this.textureHeight = textureHeight;
+		this.texture = texture;
 		this.u = u;
 		this.v = v;
+		this.textureWidth = textureWidth;
+		this.textureHeight = textureHeight;
 	}
-	
-	protected abstract void bindTexture(Minecraft minecraft);
-	
+
 	@Override
-	public void draw(Minecraft minecraft, int xOffset, int yOffset, int maskTop, int maskBottom, int maskLeft, int maskRight)
-	{
-		bindTexture(minecraft);
-		int x = xOffset + maskLeft;
-		int y = yOffset + maskTop;
-		int u = this.u + maskLeft;
-		int v = this.v + maskTop;
-		int width = this.width - maskRight - maskLeft;
-		int height = this.height - maskBottom - maskTop;
-		Gui.drawScaledCustomSizeModalRect(x, y, u, v, textureWidth, textureHeight, width, height, textureWidth, textureHeight);
+	public void draw(GuiGraphics guiGraphics, int xOffset, int yOffset) {
+		guiGraphics.blit(texture, xOffset, yOffset, u, v, width, height, textureWidth, textureHeight);
 	}
-	
 }

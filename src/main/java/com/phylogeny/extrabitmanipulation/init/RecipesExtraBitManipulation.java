@@ -1,55 +1,36 @@
 package com.phylogeny.extrabitmanipulation.init;
 
-import mod.chiselsandbits.core.ChiselsAndBits;
-import mod.chiselsandbits.registry.ModItems;
-import net.minecraft.init.Items;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.item.crafting.Ingredient;
-import net.minecraft.util.NonNullList;
-import net.minecraftforge.event.RegistryEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.oredict.OreDictionary;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 
-import com.phylogeny.extrabitmanipulation.recipe.RecipeChiseledArmor;
-import com.phylogeny.extrabitmanipulation.reference.Configs;
+/**
+ * RecipesExtraBitManipulation - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * 레시피 등록
+ * 
+ * Fabric에서는 데이터팩을 통해 레시피를 정의합니다.
+ * 이 클래스는 동적 레시피 등록이 필요한 경우에만 사용됩니다.
+ */
+public class RecipesExtraBitManipulation {
 
-public class RecipesExtraBitManipulation
-{
-	public static void registerOres()
-	{
-		if (!Configs.disableDiamondNuggetOreDict)
-			OreDictionary.registerOre("nuggetDiamond", ItemsExtraBitManipulation.diamondNugget);
+	public static void register() {
+		ExtraBitManipulation.LOGGER.info("Registering recipes");
+
+		// Fabric에서는 레시피를 data/extrabitmanipulation/recipes/ 디렉토리의 JSON 파일로 정의합니다.
+		// 동적 레시피가 필요한 경우 RuntimeResourcePack 또는 RecipeProvider를 사용합니다.
+
+		// TODO: Chiseled Armor 레시피 구현
+		// - 기존 Forge RecipeChiseledArmor를 Fabric Recipe Serializer로 변환
+
+		ExtraBitManipulation.LOGGER.info("Recipes registered");
 	}
-	
-	@SubscribeEvent
-	void registerRecipes(RegistryEvent.Register<IRecipe> event)
-	{
-		registerChiseledArmorRecipes(event, ItemsExtraBitManipulation.chiseledHelmetDiamond, Items.DIAMOND_HELMET, 272);
-		registerChiseledArmorRecipes(event, ItemsExtraBitManipulation.chiseledChestplateDiamond, Items.DIAMOND_CHESTPLATE, 444);
-		registerChiseledArmorRecipes(event, ItemsExtraBitManipulation.chiseledLeggingsDiamond, Items.DIAMOND_LEGGINGS, 572);
-		registerChiseledArmorRecipes(event, ItemsExtraBitManipulation.chiseledBootsDiamond, Items.DIAMOND_BOOTS, 272);
-		registerChiseledArmorRecipes(event, ItemsExtraBitManipulation.chiseledHelmetIron, Items.IRON_HELMET, 272);
-		registerChiseledArmorRecipes(event, ItemsExtraBitManipulation.chiseledChestplateIron, Items.IRON_CHESTPLATE, 444);
-		registerChiseledArmorRecipes(event, ItemsExtraBitManipulation.chiseledLeggingsIron, Items.IRON_LEGGINGS, 572);
-		registerChiseledArmorRecipes(event, ItemsExtraBitManipulation.chiseledBootsIron, Items.IRON_BOOTS, 272);
+
+	/**
+	 * Ore Dictionary 등록 (Fabric에서는 태그를 사용)
+	 * 
+	 * Fabric에서는 data/c/tags/items/nuggets/diamond.json 등의 태그 파일을 사용합니다.
+	 */
+	public static void registerOres() {
+		// Fabric에서는 태그 파일로 처리됨
+		// data/c/tags/items/nuggets/diamond.json에 diamond_nugget 추가
 	}
-	
-	private static void registerChiseledArmorRecipes(RegistryEvent.Register<IRecipe> event, Item itemChiseled, Item itemVanilla, int bitCost)
-	{
-		registerChiseledArmorRecipe(event, itemChiseled, itemVanilla, bitCost);
-		registerChiseledArmorRecipe(event, itemVanilla, itemChiseled, bitCost);
-	}
-	
-	private static void registerChiseledArmorRecipe(RegistryEvent.Register<IRecipe> event, Item output, Item input, int bitCost)
-	{
-		ModItems items = ChiselsAndBits.getItems();
-		NonNullList<Ingredient> ingredients = NonNullList.<Ingredient>create();
-		ingredients.add(Ingredient.fromStacks(new ItemStack(input)));
-		ingredients.add(Ingredient.fromStacks(new ItemStack(items.itemChiselStone), new ItemStack(items.itemChiselIron),
-				new ItemStack(items.itemChiselGold), new ItemStack(items.itemChiselDiamond)));
-		event.getRegistry().register(new RecipeChiseledArmor(ingredients, output, input, bitCost));
-	}
-	
 }

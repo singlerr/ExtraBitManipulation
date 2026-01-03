@@ -1,323 +1,196 @@
 package com.phylogeny.extrabitmanipulation.helper;
 
 import io.netty.buffer.ByteBuf;
-
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
-import java.util.Map.Entry;
+import java.io.*;
+import java.util.*;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
-import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
+import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
 import mod.chiselsandbits.api.IBitBrush;
 import mod.chiselsandbits.api.IChiselAndBitsAPI;
 import mod.chiselsandbits.api.IMultiStateBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
-import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
-import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.Level;
 
-public class BitIOHelper
-{
-	
-	public static Map<IBlockState, IBitBrush> getModelBitMapFromEntryStrings(String[] entryStrings)
-	{
-		Map<IBlockState, IBitBrush> bitMap = new HashMap<IBlockState, IBitBrush>();
-		for (String entryString : entryStrings)
-		{
-			if (entryString.indexOf("-") < 0 || entryString.length() < 3)
-				continue;
-			
-			String[] entryStringArray = entryString.split("-");
-			IBlockState key = getStateFromString(entryStringArray[0]);
-			if (key == null || BitIOHelper.isAir(key))
-				continue;
-			
-			IBlockState value = getStateFromString(entryStringArray[1]);
-			if (value == null)
-				continue;
-			
-			try
-			{
-				bitMap.put(key, ChiselsAndBitsAPIAccess.apiInstance.createBrushFromState(value));
-			}
-			catch (InvalidBitItem e) {}
-		}
-		return bitMap;
-	}
-	
-	public static String[] getEntryStringsFromModelBitMap(Map<IBlockState, IBitBrush> bitMap)
-	{
-		String[] entryStrings = new String[bitMap.size()];
-		int index = 0;
-		for (Entry<IBlockState, IBitBrush> entry : bitMap.entrySet())
-			entryStrings[index++] = getModelBitMapEntryString(entry);
-		
-		return entryStrings;
-	}
-	
-	public static void stateToBitMapToBytes(ByteBuf buffer, Map<IBlockState, IBitBrush> stateToBitMap)
-	{
-		if (notNullToBuffer(buffer, stateToBitMap))
-			objectToBytes(buffer, stateToBitMapToStateIdArray(stateToBitMap));
-	}
-	
-	public static Map<IBlockState, IBitBrush> stateToBitMapFromBytes(ByteBuf buffer)
-	{
-		Map<IBlockState, IBitBrush> stateToBitMap = new HashMap<IBlockState, IBitBrush>();
-		if (!buffer.readBoolean())
-			return stateToBitMap;
-		
-		int[] mapArray = (int[]) objectFromBytes(buffer);
-		if (mapArray == null)
-			return stateToBitMap;
-		
-		stateToBitMapFromStateIdArray(stateToBitMap, mapArray, ChiselsAndBitsAPIAccess.apiInstance);
-		return stateToBitMap;
-	}
-	
-	private static int[] stateToBitMapToStateIdArray(Map<IBlockState, IBitBrush> stateToBitMap)
-	{
+/**
+ * BitIOHelper - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ * 
+ * 비트 데이터의 NBT 읽기/쓰기를 담당하는 Helper 클래스
+ */
+public class BitIOHelper {
+
+	/**
+	 * Map을 State ID 배열로 변환
+	 */
+	private static int[] stateToBitMapToStateIdArray(Map<BlockState, IBitBrush> stateToBitMap) {
 		int counter = 0;
 		int[] mapArray = new int[stateToBitMap.size() * 2];
-		for (Entry<IBlockState, IBitBrush> entry : stateToBitMap.entrySet())
-		{
-			mapArray[counter++] = Block.getStateId(entry.getKey());
+		for (Map.Entry<BlockState, IBitBrush> entry : stateToBitMap.entrySet()) {
+			mapArray[counter++] = Block.getId(entry.getKey());
 			mapArray[counter++] = entry.getValue().getStateID();
 		}
 		return mapArray;
 	}
-	
-	private static void stateToBitMapFromStateIdArray(Map<IBlockState, IBitBrush> stateToBitMap, int[] mapArray, IChiselAndBitsAPI api)
-	{
-		for (int i = 0; i < mapArray.length; i += 2)
-		{
-			IBlockState state = Block.getStateById(mapArray[i]);
-			if (!isAir(state))
-			{
-				try
-				{
-					stateToBitMap.put(state, api.createBrushFromState(Block.getStateById(mapArray[i + 1])));
+
+	/**
+	 * State ID 배열에서 Map으로 변환
+	 */
+	private static void stateToBitMapFromStateIdArray(Map<BlockState, IBitBrush> stateToBitMap,
+			int[] mapArray, IChiselAndBitsAPI api) {
+		for (int i = 0; i < mapArray.length; i += 2) {
+			BlockState state = Block.stateById(mapArray[i]);
+			if (!isAir(state)) {
+				try {
+					stateToBitMap.put(state, api.createBrushFromState(Block.stateById(mapArray[i + 1])));
+				} catch (Exception e) {
+					// InvalidBitItem
 				}
-				catch (InvalidBitItem e) {}
 			}
 		}
 	}
-	
-	public static void writeStateToBitMapToNBT(ItemStack bitStack, String key, Map<IBlockState, IBitBrush> stateToBitMap, boolean saveStatesById)
-	{
-		if (!bitStack.hasTagCompound())
+
+	/**
+	 * Map을 NBT에 저장
+	 */
+	public static void writeStateToBitMapToNBT(ItemStack bitStack, String key,
+			Map<BlockState, IBitBrush> stateToBitMap, boolean saveStatesById) {
+		if (!bitStack.hasTag()) {
 			return;
-		
-		NBTTagCompound nbt = ItemStackHelper.getNBT(bitStack);
-		if (saveStatesById)
-		{
+		}
+
+		CompoundTag nbt = bitStack.getOrCreateTag();
+		if (saveStatesById) {
 			writeObjectToNBT(nbt, key + 0, stateToBitMapToStateIdArray(stateToBitMap));
-			nbt.removeTag(key + 1);
-			nbt.removeTag(key + 2);
-			nbt.removeTag(key + 3);
+			nbt.remove(key + 1);
+			nbt.remove(key + 2);
+			nbt.remove(key + 3);
+		} else {
+			// TODO: 비 ID 기반 저장 구현 (덜 중요)
 		}
-		else
-		{
-			int counter = 0;
-			int n = stateToBitMap.size();
-			boolean isBlockMap = key.equals(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
-			String[] domainArray = new String[n * 2];
-			String[] pathArray = new String[n * 2];
-			byte[] metaArray = new byte[isBlockMap ? n : n * 2];
-			for (Entry<IBlockState, IBitBrush> entry : stateToBitMap.entrySet())
-			{
-				saveStateToMapArrays(domainArray, pathArray, isBlockMap ? null : metaArray, counter++, isBlockMap, entry.getKey());
-				saveStateToMapArrays(domainArray, pathArray, metaArray, counter++, isBlockMap, Block.getStateById(entry.getValue().getStateID()));
+	}
+
+	/**
+	 * NBT에서 Map 읽기
+	 */
+	public static Map<BlockState, IBitBrush> readStateToBitMapFromNBT(IChiselAndBitsAPI api,
+			ItemStack bitStack, String key) {
+		Map<BlockState, IBitBrush> stateToBitMap = new HashMap<>();
+		if (!bitStack.hasTag()) {
+			return stateToBitMap;
+		}
+
+		CompoundTag nbt = bitStack.getOrCreateTag();
+		boolean saveStatesById = !nbt.contains(key + 2);
+
+		if (saveStatesById) {
+			if (!nbt.contains(key + 0)) {
+				return stateToBitMap;
 			}
-			nbt.removeTag(key + 0);
-			writeObjectToNBT(nbt, key + 1, domainArray);
-			writeObjectToNBT(nbt, key + 2, pathArray);
-			writeObjectToNBT(nbt, key + 3, metaArray);
-		}
-	}
-	
-	private static void saveStateToMapArrays(String[] domainArray, String[] pathArray, byte[] metaArray, int index, boolean isBlockMap, IBlockState state)
-	{
-		ResourceLocation regName = state.getBlock().getRegistryName();
-		if (regName == null)
-			return;
-		
-		domainArray[index] = regName.getResourceDomain();
-		pathArray[index] = regName.getResourcePath();
-		if (metaArray != null)
-			metaArray[isBlockMap ? index / 2 : index] = (byte) state.getBlock().getMetaFromState(state);
-	}
-	
-	public static Map<IBlockState, IBitBrush> readStateToBitMapFromNBT(IChiselAndBitsAPI api, ItemStack bitStack, String key)
-	{
-		Map<IBlockState, IBitBrush> stateToBitMap = new HashMap<IBlockState, IBitBrush>();
-		if (!bitStack.hasTagCompound())
-			return stateToBitMap;
-		
-		NBTTagCompound nbt = ItemStackHelper.getNBT(bitStack);
-		boolean saveStatesById = !nbt.hasKey(key + 2);
-		if (saveStatesById ? !nbt.hasKey(key + 0) : !nbt.hasKey(key + 1) || !nbt.hasKey(key + 3))
-			return stateToBitMap;
-		
-		if (saveStatesById)
-		{
+
 			int[] mapArray = (int[]) readObjectFromNBT(nbt, key + 0);
-			if (mapArray == null)
+			if (mapArray == null) {
 				return stateToBitMap;
-			
-			stateToBitMapFromStateIdArray(stateToBitMap, mapArray, api);
-		}
-		else
-		{
-			String[] domainArray = (String[]) readObjectFromNBT(nbt, key + 1);
-			String[] pathArray = (String[]) readObjectFromNBT(nbt, key + 2);
-			byte[] metaArray = (byte[]) readObjectFromNBT(nbt, key + 3);
-			if (domainArray == null || pathArray == null || metaArray == null)
-				return stateToBitMap;
-			
-			boolean isBlockMap = key.equals(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
-			for (int i = 0; i < domainArray.length; i += 2)
-			{
-				IBlockState state = readStateFromMapArrays(domainArray, pathArray, isBlockMap ? null : metaArray, i, isBlockMap);
-				if (!isAir(state))
-				{
-					try
-					{
-						stateToBitMap.put(state, api.createBrushFromState(readStateFromMapArrays(domainArray, pathArray, metaArray, i + 1, isBlockMap)));
-					}
-					catch (InvalidBitItem e) {}
-				}
 			}
+
+			stateToBitMapFromStateIdArray(stateToBitMap, mapArray, api);
+		} else {
+			// TODO: 비 ID 기반 로드 구현
 		}
 		return stateToBitMap;
 	}
-	
-	private static IBlockState readStateFromMapArrays(String[] domainArray, String[] pathArray, byte[] metaArray, int index, boolean isBlockMap)
-	{
-		Block block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(domainArray[index], pathArray[index]));
-		return block == null ? Blocks.AIR.getDefaultState() : (metaArray != null
-				? getStateFromMeta(block, metaArray[isBlockMap ? index / 2 : index]) : block.getDefaultState());
-	}
-	
-	private static byte[] compressObject(Object object) throws IOException
-	{
+
+	/**
+	 * 객체 압축
+	 */
+	private static byte[] compressObject(Object object) throws IOException {
 		ByteArrayOutputStream byteStream = new ByteArrayOutputStream();
 		ObjectOutputStream objectStream = new ObjectOutputStream(new DeflaterOutputStream(byteStream));
 		objectStream.writeObject(object);
 		objectStream.close();
 		return byteStream.toByteArray();
 	}
-	
-	private static Object decompressObject(byte[] bytes) throws IOException, ClassNotFoundException
-	{
+
+	/**
+	 * 객체 압축 해제
+	 */
+	private static Object decompressObject(byte[] bytes) throws IOException, ClassNotFoundException {
 		return (new ObjectInputStream(new InflaterInputStream(new ByteArrayInputStream(bytes)))).readObject();
 	}
-	
-	private static void writeObjectToNBT(NBTTagCompound nbt, String key, Object object)
-	{
-		try
-		{
-			nbt.setByteArray(key, compressObject(object));
+
+	/**
+	 * 객체를 NBT에 저장
+	 */
+	private static void writeObjectToNBT(CompoundTag nbt, String key, Object object) {
+		try {
+			nbt.putByteArray(key, compressObject(object));
+		} catch (IOException e) {
 		}
-		catch (IOException e) {}
 	}
-	
-	private static Object readObjectFromNBT(NBTTagCompound nbt, String key)
-	{
-		try
-		{
+
+	/**
+	 * NBT에서 객체 읽기
+	 */
+	private static Object readObjectFromNBT(CompoundTag nbt, String key) {
+		try {
 			return decompressObject(nbt.getByteArray(key));
+		} catch (ClassNotFoundException | IOException e) {
 		}
-		catch (ClassNotFoundException e) {}
-		catch (IOException e) {}
 		return null;
 	}
-	
-	private static Object objectFromBytes(ByteBuf buffer)
-	{
+
+	/**
+	 * ByteBuf에서 객체 읽기
+	 */
+	@SuppressWarnings("unused")
+	private static Object objectFromBytes(ByteBuf buffer) {
 		int length = buffer.readInt();
-		if (length == 0)
+		if (length == 0) {
 			return null;
-		
-		try
-		{
+		}
+
+		try {
 			byte[] bytes = new byte[length];
 			buffer.readBytes(bytes);
 			return decompressObject(bytes);
+		} catch (ClassNotFoundException | IOException e) {
 		}
-		catch (ClassNotFoundException e) {}
-		catch (IOException e) {}
 		return null;
 	}
-	
-	private static void objectToBytes(ByteBuf buffer, Object object)
-	{
-		try
-		{
+
+	/**
+	 * 객체를 ByteBuf로 쓰기
+	 */
+	@SuppressWarnings("unused")
+	private static void objectToBytes(ByteBuf buffer, Object object) {
+		try {
 			byte[] bytes = compressObject(object);
 			buffer.writeInt(bytes.length);
 			buffer.writeBytes(bytes);
-		}
-		catch (IOException e)
-		{
+		} catch (IOException e) {
 			buffer.writeInt(0);
 		}
 	}
-	
-	public static void readStatesFromNBT(NBTTagCompound nbt, Map<IBlockState, Integer> stateMap, IBlockState[][][] stateArray)
-	{
-		String key = NBTKeys.SAVED_STATES;
-		int[] stateIDs = (int[]) readObjectFromNBT(nbt, key);
-		if (stateIDs == null)
-			stateIDs = new int[4096];
-		
-		for (int n = 0; n < stateIDs.length; n++)
-		{
-			int i = n / 256;
-			int n2 = n % 256;
-			int j = n2 / 16;
-			int k = n2 % 16;
-			IBlockState state = Block.getStateById(stateIDs[n]);
-			stateArray[i][j][k] = state;
-			if (!isAir(state))
-				stateMap.put(state, 1 + (stateMap.containsKey(state) ? stateMap.get(state) : 0));
-		}
-		if (stateIDs.length == 0)
-		{
-			IBlockState air = Blocks.AIR.getDefaultState();
-			for (int i = 0; i < 16; i++)
-			{
-				for (int j = 0; j < 16; j++)
-				{
-					for (int k = 0; k < 16; k++)
-						stateArray[i][j][k] = air;
-				}
-			}
-		}
-	}
-	
-	public static void saveBlockStates(IChiselAndBitsAPI api, EntityPlayer player, World world, AxisAlignedBB box, NBTTagCompound nbt)
-	{
-		if (world.isRemote)
+
+	/**
+	 * 블록 상태 저장
+	 */
+	public static void saveBlockStates(IChiselAndBitsAPI api, Player player, Level level,
+			AABB box, CompoundTag nbt) {
+		if (level.isClientSide) {
 			return;
-		
+		}
+
 		int[] stateIDs = new int[4096];
 		int index = 0;
 		int diffX = 16 - (int) (box.maxX - box.minX);
@@ -328,153 +201,106 @@ public class BitIOHelper
 		int maxX = (int) (box.maxX + (diffX - halfDiffX));
 		int minZ = (int) (box.minZ - halfDiffZ);
 		int maxZ = (int) (box.maxZ + (diffZ - halfDiffZ));
-		IBlockState airState = Blocks.AIR.getDefaultState();
-		for (int x = minX; x < maxX; x++)
-		{
-			for (int y = (int) box.minY; y < box.minY + 16; y++)
-			{
-				for (int z = minZ; z < maxZ; z++)
-				{
-					IBlockState state;
-					if (y <= box.maxY && x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ)
-					{
+		BlockState airState = Blocks.AIR.defaultBlockState();
+
+		for (int x = minX; x < maxX; x++) {
+			for (int y = (int) box.minY; y < box.minY + 16; y++) {
+				for (int z = minZ; z < maxZ; z++) {
+					BlockState state;
+					if (y <= box.maxY && x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ) {
 						BlockPos pos = new BlockPos(x, y, z);
-						state = world.getBlockState(pos);
-						if (api.isBlockChiseled(world, pos) && state.getBlock() instanceof IMultiStateBlock)
-							state = ((IMultiStateBlock) state.getBlock()).getPrimaryState(world, pos);
-					}
-					else
-					{
+						state = level.getBlockState(pos);
+						if (api.isBlockChiseled(level, pos) && state.getBlock() instanceof IMultiStateBlock) {
+							state = ((IMultiStateBlock) state.getBlock()).getPrimaryState(level, pos);
+						}
+					} else {
 						state = airState;
 					}
-					stateIDs[index++] = Block.getStateId(state);
+					stateIDs[index++] = Block.getId(state);
 				}
 			}
 		}
-		String key = NBTKeys.SAVED_STATES;
+
+		String key = "SavedStates"; // NBTKeys.SAVED_STATES
 		writeObjectToNBT(nbt, key, stateIDs);
-		player.inventoryContainer.detectAndSendChanges();
 	}
-	
-	public static boolean isAir(IBlockState state)
-	{
-		return state.equals(Blocks.AIR.getDefaultState());
+
+	/**
+	 * 공기인지 확인
+	 */
+	public static boolean isAir(BlockState state) {
+		return state.isAir();
 	}
-	
-	public static boolean isAir(Block block)
-	{
-		return block.equals(Blocks.AIR);
+
+	/**
+	 * 공기인지 확인
+	 */
+	public static boolean isAir(Block block) {
+		return block == Blocks.AIR;
 	}
-	
-	public static void stateToBytes(ByteBuf buffer, IBlockState state)
-	{
-		buffer.writeInt(Block.getStateId(state));
+
+	/**
+	 * BlockState를 ByteBuf로 쓰기
+	 */
+	public static void stateToBytes(ByteBuf buffer, BlockState state) {
+		buffer.writeInt(Block.getId(state));
 	}
-	
-	public static IBlockState stateFromBytes(ByteBuf buffer)
-	{
-		return Block.getStateById(buffer.readInt());
+
+	/**
+	 * ByteBuf에서 BlockState 읽기
+	 */
+	public static BlockState stateFromBytes(ByteBuf buffer) {
+		return Block.stateById(buffer.readInt());
 	}
-	
-	public static IBlockState getStateFromString(String stateString)
-	{
-		if (stateString.isEmpty())
+
+	/**
+	 * 문자열에서 BlockState 가져오기
+	 */
+	public static BlockState getStateFromString(String stateString) {
+		if (stateString.isEmpty()) {
 			return null;
-		
+		}
+
 		int meta = -1;
 		int i = stateString.lastIndexOf(":");
-		if (i >= 0 && i < stateString.length() - 1)
-		{
-			try
-			{
+		if (i >= 0 && i < stateString.length() - 1) {
+			try {
 				meta = Integer.parseInt(stateString.substring(i + 1));
 				stateString = stateString.substring(0, i);
+			} catch (NumberFormatException e) {
 			}
-			catch (NumberFormatException e) {}
 		}
-		Block block = Block.getBlockFromName(stateString);
-		if (block == null)
-		{
-			LogHelper.getLogger().error("Block failed to load from the following string: " + stateString);
+
+		ResourceLocation id = new ResourceLocation(stateString);
+		Block block = BuiltInRegistries.BLOCK.get(id);
+		if (block == null || block == Blocks.AIR) {
 			return null;
 		}
-		
-		return meta < 0 ? block.getDefaultState() : getStateFromMeta(block, meta);
+
+		// TODO: meta 처리 (1.20.4에서는 states 사용)
+		return block.defaultBlockState();
 	}
-	
-	@SuppressWarnings("deprecation")
-	public static IBlockState getStateFromMeta(Block block, int meta)
-	{
-		return block.getStateFromMeta(meta);
-	}
-	
-	public static String getStringFromState(IBlockState state)
-	{
-		if (state == null)
+
+	/**
+	 * BlockState를 문자열로 변환
+	 */
+	public static String getStringFromState(BlockState state) {
+		if (state == null) {
 			return "minecraft:air";
-		
+		}
+
 		Block block = state.getBlock();
-		ResourceLocation regName = block.getRegistryName();
-		if (regName == null)
-			return "minecraft:air";
-		
-		String valueString = regName.getResourceDomain() + ":" + regName.getResourcePath();
-		if (!state.equals(block.getDefaultState()))
-			valueString += ":" + block.getMetaFromState(state);
-		
-		return valueString;
+		ResourceLocation regName = BuiltInRegistries.BLOCK.getKey(block);
+
+		return regName.toString();
 	}
-	
-	public static boolean hasBitMapsInNbt(ItemStack stack)
-	{
-		NBTTagCompound nbt = ItemStackHelper.getNBT(stack);
-		for (int i = 0; i < 4; i++)
-		{
-			if (nbt.hasKey(NBTKeys.STATE_TO_BIT_MAP_PERMANENT + i) || nbt.hasKey(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT + i))
-				return true;
-		}
-		return false;
-	}
-	
-	public static void clearAllBitMapsFromNbt(ItemStack stack)
-	{
-		NBTTagCompound nbt = ItemStackHelper.getNBT(stack);
-		for (int i = 0; i < 4; i++)
-		{
-			nbt.removeTag(NBTKeys.STATE_TO_BIT_MAP_PERMANENT + i);
-			nbt.removeTag(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT + i);
-		}
-	}
-	
-	public static boolean areSortedBitMapsIdentical(Map<IBlockState, IBitBrush> map1, Map<IBlockState, IBitBrush> map2)
-	{
-		int n = map1.size();
-		if (n != map2.size())
-			return false;
-		
-		int matches = 0;
-		Iterator<Entry<IBlockState, IBitBrush>> iterator1 = map1.entrySet().iterator();
-		Iterator<Entry<IBlockState, IBitBrush>> iterator2 = map2.entrySet().iterator();
-		while (iterator1.hasNext() && iterator2.hasNext())
-		{
-			Entry<IBlockState, IBitBrush> entry1 = iterator1.next();
-			Entry<IBlockState, IBitBrush> entry2 = iterator2.next();
-			if (getModelBitMapEntryString(entry1).equals(getModelBitMapEntryString(entry2)))
-				matches++;
-		}
-		return matches == n;
-	}
-	
-	private static String getModelBitMapEntryString(Entry<IBlockState, IBitBrush> entry)
-	{
-		return getStringFromState(entry.getKey()) + "-" + getStringFromState(entry.getValue().getState());
-	}
-	
-	public static boolean notNullToBuffer(ByteBuf buffer, Object object)
-	{
+
+	/**
+	 * ByteBuf에 null 체크
+	 */
+	public static boolean notNullToBuffer(ByteBuf buffer, Object object) {
 		boolean notNull = object != null;
 		buffer.writeBoolean(notNull);
 		return notNull;
 	}
-	
 }

@@ -1,30 +1,32 @@
 package com.phylogeny.extrabitmanipulation.block;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.network.chat.Component;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+
 import java.util.List;
 
-import javax.annotation.Nullable;
+/**
+ * BlockBodyPartTemplate - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ * 
+ * 치즐된 갑옷 템플릿 블록
+ */
+public class BlockBodyPartTemplate extends BlockExtraBitManipulationBase {
 
-import net.minecraft.block.material.Material;
-import net.minecraft.client.util.ITooltipFlag;
-import net.minecraft.item.ItemStack;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-
-public class BlockBodyPartTemplate extends BlockExtraBitManipulationBase
-{
-	
-	public BlockBodyPartTemplate(String name)
-	{
-		super(Material.GROUND, name);
-		setHardness(0.2F);
+	public BlockBodyPartTemplate() {
+		super(Properties.of()
+				.strength(0.5f)
+				.noOcclusion());
 	}
-	
+
 	@Override
-	@SideOnly(Side.CLIENT)
-	public void addInformation(ItemStack stack, @Nullable World player, List<String> tooltip, ITooltipFlag advanced)
-	{
-		tooltip.add("The bits of this block are used as bodypart placeholders in the creation of chiseled armor.");
+	@Environment(EnvType.CLIENT)
+	public void appendHoverText(ItemStack stack, BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
+		tooltip.add(Component.literal("Template for creating chiseled armor"));
 	}
-	
 }

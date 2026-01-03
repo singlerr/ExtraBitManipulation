@@ -1,25 +1,17 @@
 package com.phylogeny.extrabitmanipulation.api.jei.icon;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphics;
 
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+/**
+ * CategoryIcon - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ * 
+ * JEI 카테고리 아이콘 인터페이스
+ */
+public interface CategoryIcon {
 
-public class CategoryIcon extends CategoryIconResourceBase
-{
-	private static ResourceLocation image;
-	
-	public CategoryIcon(int u, int v, int width, int height, int textureWidth, int textureHeight, String imagePath)
-	{
-		super(u, v, width, height, textureWidth, textureHeight);
-		image = new ResourceLocation(Reference.MOD_ID, imagePath + ".png");
-	}
-	
-	@Override
-	protected void bindTexture(Minecraft minecraft)
-	{
-		ClientHelper.bindTexture(image);
-	}
-	
+	void draw(GuiGraphics guiGraphics, int x, int y);
+
+	int getWidth();
+
+	int getHeight();
 }

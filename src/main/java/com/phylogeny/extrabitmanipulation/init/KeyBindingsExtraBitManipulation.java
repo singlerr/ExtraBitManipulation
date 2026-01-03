@@ -1,228 +1,128 @@
 package com.phylogeny.extrabitmanipulation.init;
 
-import mod.chiselsandbits.api.ItemType;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.settings.KeyBinding;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.client.settings.IKeyConflictContext;
-import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.client.settings.KeyModifier;
-import net.minecraftforge.fml.client.registry.ClientRegistry;
-
-import org.lwjgl.input.Keyboard;
-
-import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
 
-public enum KeyBindingsExtraBitManipulation implements IKeyConflictContext
-{
-	EDIT_DESIGN("design", Keyboard.KEY_R)
-	{
-		@Override
-		public boolean isActive()
-		{
-			return ItemStackHelper.isDesignStack(getHeldItemMainhandSafe());
-		}
-		
-		@Override
-		public boolean conflicts(IKeyConflictContext other)
-		{
-			return conflictsInGame(other);
-		}
-	},
-	
-	THROW_BIT("throw.bit", Keyboard.KEY_R)
-	{
-		@Override
-		public boolean isActive()
-		{
-			return ChiselsAndBitsAPIAccess.apiInstance.getItemType(getHeldItemMainhandSafe()) == ItemType.CHISLED_BIT;
-		}
-		
-		@Override
-		public boolean conflicts(IKeyConflictContext other)
-		{
-			return conflictsInGame(other);
-		}
-	},
-	
-	THROW_BIT_BIT_BAG("throw.bit.bitbag", Keyboard.KEY_R)
-	{
-		@Override
-		public boolean isActive()
-		{
-			return ChiselsAndBitsAPIAccess.apiInstance.getItemType(getHeldItemMainhandSafe()) == ItemType.BIT_BAG;
-		}
-		
-		@Override
-		public boolean conflicts(IKeyConflictContext other)
-		{
-			return conflictsInGame(other);
-		}
-	},
-	
-	OPEN_CHISELED_ARMOR_GUI("chiseledarmor", Keyboard.KEY_G)
-	{
-		@Override
-		public boolean isActive()
-		{
-			return true;
-		}
-		
-		@Override
-		public boolean conflicts(IKeyConflictContext other)
-		{
-			return conflictsInGame(other);
-		}
-	},
-	
-	OPEN_CHISELED_ARMOR_SLOTS_GUI("chiseledarmor.slots", Keyboard.KEY_H)
-	{
-		@Override
-		public boolean isActive()
-		{
-			return true;
-		}
-		
-		@Override
-		public boolean conflicts(IKeyConflictContext other)
-		{
-			return conflictsInGame(other);
-		}
-	},
-	
-	OPEN_BIT_MAPPING_GUI("bitmapping", Keyboard.KEY_R, false)
-	{
-		@Override
-		public boolean isActive()
-		{
-			return ItemStackHelper.isModelingToolStack(getHeldItemMainhandSafe());
-		}
-	},
-	
-	SHIFT("Shift", Keyboard.KEY_NONE, true)
-	{
-		@Override
-		public boolean isKeyDown()
-		{
-			return isKeyDown(GuiScreen.isShiftKeyDown());
-		}
-		
-		@Override
-		public boolean isActive()
-		{
-			ItemStack stack = getHeldItemMainhandSafe();
-			return ItemStackHelper.isSculptingToolStack(stack) || ItemStackHelper.isModelingToolStack(stack) || ItemStackHelper.isBitWrenchStack(stack);
-		}
-	},
-	
-	CONTROL("Control", Keyboard.KEY_NONE, true)
-	{
-		@Override
-		public boolean isKeyDown()
-		{
-			return isKeyDown(GuiScreen.isCtrlKeyDown());
-		}
-		
-		@Override
-		public boolean isActive()
-		{
-			ItemStack stack = getHeldItemMainhandSafe();
-			return ItemStackHelper.isSculptingToolStack(stack) || ItemStackHelper.isModelingToolStack(stack) || ItemStackHelper.isChiseledArmorStack(stack);
-		}
-	},
-	
-	ALT("Alt", Keyboard.KEY_X, false)
-	{
-		@Override
-		public boolean isKeyDown()
-		{
-			return isKeyDown(GuiScreen.isAltKeyDown());
-		}
-		
-		@Override
-		public boolean isActive()
-		{
-			ItemStack stack = getHeldItemMainhandSafe();
-			return ItemStackHelper.isSculptingToolStack(stack) || ItemStackHelper.isChiseledArmorStack(stack);
-		}
-		
-		@Override
-		public String getText()
-		{
-			return keyBinding.getKeyCode() == Keyboard.KEY_NONE ? description.toUpperCase() : ("[" + keyBinding.getDisplayName() + "]");
-		}
-	};
-	
-	protected KeyBinding keyBinding;
-	protected String description = "";
-	private boolean anyConflicts;
-	
-	private KeyBindingsExtraBitManipulation(String description, int defaultKeyCode)
-	{
-		this(description, defaultKeyCode, false);
+/**
+ * KeyBindingsExtraBitManipulation - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * 키 바인딩 등록 및 관리
+ */
+@Environment(EnvType.CLIENT)
+public class KeyBindingsExtraBitManipulation {
+
+	private static final String CATEGORY = "key.category." + ExtraBitManipulation.MOD_ID;
+
+	// 키 바인딩들
+	public static KeyMapping EDIT_DESIGN;
+	public static KeyMapping THROW_BIT;
+	public static KeyMapping THROW_BIT_BIT_BAG;
+	public static KeyMapping OPEN_CHISELED_ARMOR_GUI;
+	public static KeyMapping OPEN_CHISELED_ARMOR_SLOTS_GUI;
+	public static KeyMapping OPEN_BIT_MAPPING_GUI;
+
+	public static void register() {
+		ExtraBitManipulation.LOGGER.info("Registering key bindings");
+
+		EDIT_DESIGN = registerKeyBinding("design", GLFW.GLFW_KEY_R);
+		THROW_BIT = registerKeyBinding("throw_bit", GLFW.GLFW_KEY_R);
+		THROW_BIT_BIT_BAG = registerKeyBinding("throw_bit_bitbag", GLFW.GLFW_KEY_R);
+		OPEN_CHISELED_ARMOR_GUI = registerKeyBinding("chiseledarmor", GLFW.GLFW_KEY_G);
+		OPEN_CHISELED_ARMOR_SLOTS_GUI = registerKeyBinding("chiseledarmor_slots", GLFW.GLFW_KEY_H);
+		OPEN_BIT_MAPPING_GUI = registerKeyBinding("bitmapping", GLFW.GLFW_KEY_R);
+
+		ExtraBitManipulation.LOGGER.info("Key bindings registered");
 	}
-	
-	private KeyBindingsExtraBitManipulation(String description, int defaultKeyCode, boolean anyConflicts)
-	{
-		this.description = description;
-		this.anyConflicts = anyConflicts;
-		keyBinding = new KeyBinding("keybinding." + Reference.MOD_ID + "." + description.toLowerCase(),
-				this, getModifier(), defaultKeyCode, "itemGroup." + Reference.MOD_ID);
+
+	private static KeyMapping registerKeyBinding(String name, int defaultKey) {
+		KeyMapping keyMapping = new KeyMapping(
+				"key." + ExtraBitManipulation.MOD_ID + "." + name,
+				InputConstants.Type.KEYSYM,
+				defaultKey,
+				CATEGORY);
+		return KeyBindingHelper.registerKeyBinding(keyMapping);
 	}
-	
-	public boolean isKeyDown()
-	{
-		return getKeyBinding().isKeyDown();
+
+	// 키 상태 확인 헬퍼 메서드들
+	public static boolean isEditDesignPressed() {
+		return EDIT_DESIGN != null && EDIT_DESIGN.isDown();
 	}
-	
-	protected boolean isKeyDown(boolean defaultCheck)
-	{
-		return getKeyBinding().getKeyCode() == Keyboard.KEY_NONE ? defaultCheck : getKeyBinding().isKeyDown();
+
+	public static boolean isThrowBitPressed() {
+		return THROW_BIT != null && THROW_BIT.isDown();
 	}
-	
-	public static void init()
-	{
-		for (KeyBindingsExtraBitManipulation keyBinding : values())
-			keyBinding.registerKeyBinding();
+
+	public static boolean isOpenChiseledArmorGuiPressed() {
+		return OPEN_CHISELED_ARMOR_GUI != null && OPEN_CHISELED_ARMOR_GUI.isDown();
 	}
-	
-	protected KeyModifier getModifier()
-	{
-		return KeyModifier.NONE;
+
+	public static boolean isOpenChiseledArmorSlotsGuiPressed() {
+		return OPEN_CHISELED_ARMOR_SLOTS_GUI != null && OPEN_CHISELED_ARMOR_SLOTS_GUI.isDown();
 	}
-	
-	private void registerKeyBinding()
-	{
-		ClientRegistry.registerKeyBinding(keyBinding);
+
+	public static boolean isOpenBitMappingGuiPressed() {
+		return OPEN_BIT_MAPPING_GUI != null && OPEN_BIT_MAPPING_GUI.isDown();
 	}
-	
-	public String getText()
-	{
-		return keyBinding.isSetToDefaultValue() ? description.toUpperCase() : ("[" + keyBinding.getDisplayName() + "]");
+
+	/**
+	 * Shift 키가 눌려있는지 확인
+	 */
+	public static boolean isShiftDown() {
+		long handle = Minecraft.getInstance().getWindow().getWindow();
+		return InputConstants.isKeyDown(handle, GLFW.GLFW_KEY_LEFT_SHIFT) ||
+				InputConstants.isKeyDown(handle, GLFW.GLFW_KEY_RIGHT_SHIFT);
 	}
-	
-	public KeyBinding getKeyBinding()
-	{
-		return keyBinding;
+
+	/**
+	 * Ctrl 키가 눌려있는지 확인
+	 */
+	public static boolean isControlDown() {
+		long handle = Minecraft.getInstance().getWindow().getWindow();
+		return InputConstants.isKeyDown(handle, GLFW.GLFW_KEY_LEFT_CONTROL) ||
+				InputConstants.isKeyDown(handle, GLFW.GLFW_KEY_RIGHT_CONTROL);
 	}
-	
-	@Override
-	public boolean conflicts(IKeyConflictContext other)
-	{
-		return conflictsInGame(other) || other == SHIFT || other == CONTROL || (anyConflicts && (other == ALT || other == OPEN_BIT_MAPPING_GUI));
+
+	/**
+	 * Alt 키가 눌려있는지 확인
+	 */
+	public static boolean isAltDown() {
+		long handle = Minecraft.getInstance().getWindow().getWindow();
+		return InputConstants.isKeyDown(handle, GLFW.GLFW_KEY_LEFT_ALT) ||
+				InputConstants.isKeyDown(handle, GLFW.GLFW_KEY_RIGHT_ALT);
 	}
-	
-	protected boolean conflictsInGame(IKeyConflictContext other)
-	{
-		return other == this || other == KeyConflictContext.IN_GAME;
+
+	/**
+	 * 안전하게 플레이어의 메인 핸드 아이템 가져오기
+	 */
+	private static ItemStack getHeldItemMainhandSafe() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) {
+			return ItemStack.EMPTY;
+		}
+		return mc.player.getMainHandItem();
 	}
-	
-	private static ItemStack getHeldItemMainhandSafe()
-	{
-		return ClientHelper.getPlayer() == null ? ItemStack.EMPTY : ClientHelper.getHeldItemMainhand();
+
+	/**
+	 * 현재 컨텍스트에서 특정 키 바인딩이 활성화되어야 하는지 확인
+	 */
+	public static boolean shouldEditDesignBeActive() {
+		return ItemStackHelper.isDesignStack(getHeldItemMainhandSafe());
 	}
-	
+
+	public static boolean shouldThrowBitBeActive() {
+		// ChiselsAndBits API로 확인 필요
+		return false; // TODO: API 연동 후 구현
+	}
+
+	public static boolean shouldOpenBitMappingBeActive() {
+		return ItemStackHelper.isModelingToolStack(getHeldItemMainhandSafe());
+	}
 }

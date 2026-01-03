@@ -1,102 +1,159 @@
 package com.phylogeny.extrabitmanipulation.container;
 
-import net.minecraft.entity.EntityLiving;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.inventory.ContainerPlayer;
-import net.minecraft.inventory.InventoryBasic;
-import net.minecraft.inventory.InventoryCraftResult;
-import net.minecraft.inventory.InventoryCrafting;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.ItemStack;
+import com.phylogeny.extrabitmanipulation.component.ChiseledArmorComponent;
+import com.phylogeny.extrabitmanipulation.component.ModComponents;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
-import com.phylogeny.extrabitmanipulation.armor.capability.ChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.armor.capability.IChiseledArmorSlotsHandler;
+/**
+ * ContainerPlayerArmorSlots - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * 플레이어 갑옷 슬롯 + Chiseled Armor 슬롯 컨테이너
+ */
+public class ContainerPlayerArmorSlots extends AbstractContainerMenu {
 
-public class ContainerPlayerArmorSlots extends ContainerPlayer
-{
-	
-	public ContainerPlayerArmorSlots(InventoryPlayer playerInventory, boolean localWorld, EntityPlayer player)
-	{
-		super(playerInventory, localWorld, player);
-		inventorySlots.get(inventorySlots.size() - 1).xPos += 18;
-		IChiseledArmorSlotsHandler cap = ChiseledArmorSlotsHandler.getCapability(player);
-		for (int i = 0; i < ChiseledArmorSlotsHandler.COUNT_SETS; i++)
-		{
-			for (int j = 0; j < ChiseledArmorSlotsHandler.COUNT_TYPES; j++)
-			{
-				SlotChiseledArmor slot = new SlotChiseledArmor(cap, i * ChiseledArmorSlotsHandler.COUNT_TYPES + j, 77 + 18 * i + (i == 0 ? 0 : 21), 8 + j * 18);
-				addSlotToContainer(slot);
+	public static final int COUNT_SETS = 4;
+	public static final int COUNT_TYPES = 4;
+
+	private final Player player;
+	private final ChiseledArmorComponent armorComponent;
+
+	public ContainerPlayerArmorSlots(@Nullable MenuType<?> menuType, int containerId, Player player) {
+		super(menuType, containerId);
+		this.player = player;
+		this.armorComponent = ModComponents.CHISELED_ARMOR.getNullable(player);
+
+		Inventory inventory = player.getInventory();
+
+		// 메인 인벤토리 슬롯 (9-35)
+		for (int row = 0; row < 3; ++row) {
+			for (int col = 0; col < 9; ++col) {
+				addSlot(new Slot(inventory, col + row * 9 + 9, 8 + col * 18, 84 + row * 18));
 			}
 		}
-		
-		for (int i = 0; i < inventorySlots.size(); i++)
-		{
-			Slot slot = inventorySlots.get(i);
-			if (slot.inventory instanceof InventoryCrafting || slot.inventory instanceof InventoryCraftResult)
-			{
-				SlotNull slotNull = new SlotNull();
-				slotNull.slotNumber = slot.slotNumber;
-				inventorySlots.set(i, slotNull);
-			}
+
+		// 핫바 슬롯 (0-8)
+		for (int i = 0; i < 9; ++i) {
+			addSlot(new Slot(inventory, i, 8 + i * 18, 142));
 		}
-	}
-	
-	public class SlotNull extends Slot
-	{
-		
-		public SlotNull()
-		{
-			super(new InventoryBasic("", false, 1), 0, -10000, -10000);
+
+		// 갑옷 슬롯 (36-39)
+		for (int i = 0; i < 4; ++i) {
+			final EquipmentSlot equipmentSlot = EquipmentSlot.values()[5 - i];
+			addSlot(new Slot(inventory, 36 + (3 - i), 8, 8 + i * 18) {
+				@Override
+				public int getMaxStackSize() {
+					return 1;
+				}
+
+				@Override
+				public boolean mayPlace(ItemStack stack) {
+					return stack.canEquip(equipmentSlot, player);
+				}
+			});
 		}
-		
-		@Override
-		public boolean canTakeStack(EntityPlayer playerIn)
-		{
-			return false;
-		}
-		
-		@Override
-		public boolean isEnabled()
-		{
-			return false;
-		}
-		
-		@Override
-		public boolean isItemValid(ItemStack stack)
-		{
-			return false;
-		}
-		
-	}
-	
-	@Override
-	public ItemStack transferStackInSlot(EntityPlayer player, int index)
-	{
-		Slot slot = inventorySlots.get(index);
-		if (slot != null && slot.getHasStack())
-		{
-			ItemStack stack = slot.getStack();
-			if (index > 8 && index < 45)
-			{
-				int i = 3 - EntityLiving.getSlotForItemStack(stack).getIndex();
-				if (ChiseledArmorSlotsHandler.isItemValid(i, stack))
-				{
-					for (int j = 0; j < ChiseledArmorSlotsHandler.COUNT_SETS; j++)
-					{
-						int start = i + 46 + j * ChiseledArmorSlotsHandler.COUNT_TYPES;
-						if (mergeItemStack(stack, start, start + 1, false))
-							slot.onTake(player, stack);
-					}
+
+		// Chiseled Armor 슬롯
+		if (armorComponent != null) {
+			SimpleContainer armorContainer = new SimpleContainer(COUNT_SETS * COUNT_TYPES);
+			for (int set = 0; set < COUNT_SETS; set++) {
+				for (int type = 0; type < COUNT_TYPES; type++) {
+					int slotIndex = set * COUNT_TYPES + type;
+					int x = 77 + 18 * set + (set == 0 ? 0 : 21);
+					int y = 8 + type * 18;
+					addSlot(new SlotChiseledArmor(armorContainer, armorComponent, slotIndex, x, y));
 				}
 			}
-			else if (index > 45)
-			{
-				if (mergeItemStack(stack, 9, 45, false))
-					slot.onTake(player, stack);
+		}
+	}
+
+	@Override
+	public boolean stillValid(Player player) {
+		return true;
+	}
+
+	@Override
+	public ItemStack quickMoveStack(Player player, int index) {
+		ItemStack result = ItemStack.EMPTY;
+		Slot slot = this.slots.get(index);
+
+		if (slot == null || !slot.hasItem()) {
+			return result;
+		}
+
+		ItemStack slotStack = slot.getItem();
+		result = slotStack.copy();
+
+		int inventoryStart = 0;
+		int inventoryEnd = 36;
+		int armorStart = 36;
+		int armorEnd = 40;
+		int chiseledArmorStart = 40;
+		int chiseledArmorEnd = 40 + COUNT_SETS * COUNT_TYPES;
+
+		if (index >= inventoryStart && index < armorEnd) {
+			// 인벤토리/갑옷에서 -> Chiseled Armor 슬롯으로
+			if (armorComponent != null && isValidArmorItem(slotStack)) {
+				if (!moveItemStackTo(slotStack, chiseledArmorStart, chiseledArmorEnd, false)) {
+					return ItemStack.EMPTY;
+				}
+			}
+		} else if (index >= chiseledArmorStart && index < chiseledArmorEnd) {
+			// Chiseled Armor에서 -> 인벤토리로
+			if (!moveItemStackTo(slotStack, inventoryStart, inventoryEnd, false)) {
+				return ItemStack.EMPTY;
 			}
 		}
-		return super.transferStackInSlot(player, index);
+
+		if (slotStack.isEmpty()) {
+			slot.set(ItemStack.EMPTY);
+		} else {
+			slot.setChanged();
+		}
+
+		slot.onTake(player, slotStack);
+		return result;
 	}
-	
+
+	/**
+	 * 유효한 갑옷 아이템인지 확인
+	 */
+	private boolean isValidArmorItem(ItemStack stack) {
+		// TODO: ChiseledArmor 아이템 확인
+		return !stack.isEmpty();
+	}
+
+	/**
+	 * 비활성화된 슬롯 (크래프팅 슬롯 대체용)
+	 */
+	public static class SlotNull extends Slot {
+
+		public SlotNull() {
+			super(new SimpleContainer(1), 0, -10000, -10000);
+		}
+
+		@Override
+		public boolean mayPickup(Player player) {
+			return false;
+		}
+
+		@Override
+		public boolean isActive() {
+			return false;
+		}
+
+		@Override
+		public boolean mayPlace(ItemStack stack) {
+			return false;
+		}
+	}
 }

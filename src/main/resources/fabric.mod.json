@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "extrabitmanipulation",
+  "version": "${version}",
+  "name": "Extra Bit Manipulation",
+  "description": "Advanced tools and utilities for Chisels and Bits",
+  "authors": [
+    "Phylogeny"
+  ],
+  "contact": {
+    "homepage": "https://github.com/Phylogeny/ExtraBitManipulation",
+    "sources": "https://github.com/Phylogeny/ExtraBitManipulation"
+  },
+  "license": "MIT",
+  "icon": "assets/extrabitmanipulation/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.phylogeny.extrabitmanipulation.ExtraBitManipulation"
+    ],
+    "client": [
+      "com.phylogeny.extrabitmanipulation.client.ExtraBitManipulationClient"
+    ],
+    "cardinal-components": [
+      "com.phylogeny.extrabitmanipulation.component.ModComponents"
+    ],
+    "rei_plugins": [
+      "com.phylogeny.extrabitmanipulation.compat.rei.ExtraBitManipulationREIPlugin"
+    ]
+  },
+  "mixins": [],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "~1.20.4",
+    "java": ">=17",
+    "fabric-api": "*",
+    "chiselsandbits": "*"
+  },
+  "recommends": {
+    "roughlyenoughitems": ">=14.0.0"
+  }
+}

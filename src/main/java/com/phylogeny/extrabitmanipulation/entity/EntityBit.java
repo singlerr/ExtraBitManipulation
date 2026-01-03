@@ -1,470 +1,362 @@
 package com.phylogeny.extrabitmanipulation.entity;
 
-import io.netty.buffer.ByteBuf;
-
-import java.util.List;
-
-import javax.annotation.Nullable;
-
-import mod.chiselsandbits.api.APIExceptions.CannotBeChiseled;
-import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
-import mod.chiselsandbits.api.APIExceptions.SpaceOccupied;
-import mod.chiselsandbits.api.IBitAccess;
-import mod.chiselsandbits.api.IBitLocation;
-import mod.chiselsandbits.api.IChiselAndBitsAPI;
-import net.minecraft.block.SoundType;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.IProjectile;
-import net.minecraft.entity.monster.EntityBlaze;
-import net.minecraft.init.Blocks;
-import net.minecraft.init.SoundEvents;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.DamageSource;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumParticleTypes;
-import net.minecraft.util.SoundEvent;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.NetworkRegistry.TargetPoint;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.registry.IEntityAdditionalSpawnData;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
-import com.phylogeny.extrabitmanipulation.packet.PacketBitParticles;
-import com.phylogeny.extrabitmanipulation.packet.PacketPlaceEntityBit;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
 import com.phylogeny.extrabitmanipulation.reference.Utility;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.*;
+import org.jetbrains.annotations.Nullable;
 
-public class EntityBit extends Entity implements IProjectile, IEntityAdditionalSpawnData
-{
+import java.util.List;
+
+/**
+ * EntityBit - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * 비트 투사체 엔티티
+ */
+public class EntityBit extends Projectile {
+
+	private static final EntityDataAccessor<ItemStack> DATA_BIT_STACK = SynchedEntityData.defineId(EntityBit.class,
+			EntityDataSerializers.ITEM_STACK);
+
 	private ItemStack bitStack = ItemStack.EMPTY;
 	protected boolean inGround;
-	public Entity shootingEntity;
-	
-	public EntityBit(World worldIn)
-	{
-		super(worldIn);
-		setSize(Utility.PIXEL_F, Utility.PIXEL_F);
+
+	public EntityBit(EntityType<? extends EntityBit> type, Level level) {
+		super(type, level);
 	}
-	
-	public EntityBit(World worldIn, double x, double y, double z, ItemStack bitStack)
-	{
-		this(worldIn);
-		setPosition(x, y, z);
+
+	public EntityBit(EntityType<? extends EntityBit> type, Level level, double x, double y, double z,
+			ItemStack bitStack) {
+		this(type, level);
+		this.setPos(x, y, z);
 		this.bitStack = bitStack.copy();
 		this.bitStack.setCount(1);
+		this.entityData.set(DATA_BIT_STACK, this.bitStack);
 	}
-	
-	public EntityBit(World worldIn, EntityLivingBase shooter, ItemStack bitStack)
-	{
-		this(worldIn, shooter.posX, shooter.posY + shooter.getEyeHeight() - 0.10000000149011612D, shooter.posZ, bitStack);
-		shootingEntity = shooter;
+
+	public EntityBit(EntityType<? extends EntityBit> type, Level level, LivingEntity shooter, ItemStack bitStack) {
+		this(type, level, shooter.getX(), shooter.getEyeY() - 0.1, shooter.getZ(), bitStack);
+		this.setOwner(shooter);
 	}
-	
+
 	@Override
-	protected void entityInit() {}
-	
-	public ItemStack getBitStack()
-	{
-		return bitStack;
+	protected void defineSynchedData() {
+		this.entityData.define(DATA_BIT_STACK, ItemStack.EMPTY);
 	}
-	
+
+	public ItemStack getBitStack() {
+		return this.entityData.get(DATA_BIT_STACK);
+	}
+
+	public void setBitStack(ItemStack stack) {
+		this.bitStack = stack.copy();
+		this.entityData.set(DATA_BIT_STACK, this.bitStack);
+	}
+
 	@Override
-	@SideOnly(Side.CLIENT)
-	public boolean isInRangeToRenderDist(double distance)
-	{
-		double range = getEntityBoundingBox().getAverageEdgeLength() * 10.0D;
-		if (Double.isNaN(range))
-			range = 4.0D;
-		
-		range *= 64.0D;
-		return distance < range * range;
-	}
-	
-	public void setAim(Entity shooter, float pitch, float yaw, float velocity, float inaccuracy)
-	{
-		pitch = (float) Math.toRadians(pitch);
-		yaw = (float) Math.toRadians(yaw);
-		float x = -MathHelper.sin(yaw) * MathHelper.cos(pitch);
-		float y = -MathHelper.sin(pitch);
-		float z = MathHelper.cos(yaw) * MathHelper.cos(pitch);
-		setThrowableHeading(x, y, z, velocity, inaccuracy);
-		motionX += shooter.motionX;
-		motionZ += shooter.motionZ;
-		if (!shooter.onGround)
-			motionY += shooter.motionY;
-	}
-	
-	@Override
-	public void setThrowableHeading(double x, double y, double z, float velocity, float inaccuracy)
-	{
-		float f = MathHelper.sqrt(x * x + y * y + z * z);
-		x /= f;
-		y /= f;
-		z /= f;
-		x += rand.nextGaussian() * 0.007499999832361937D * inaccuracy;
-		y += rand.nextGaussian() * 0.007499999832361937D * inaccuracy;
-		z += rand.nextGaussian() * 0.007499999832361937D * inaccuracy;
-		x *= velocity;
-		y *= velocity;
-		z *= velocity;
-		motionX = x;
-		motionY = y;
-		motionZ = z;
-		float f1 = MathHelper.sqrt(x * x + z * z);
-		rotationYaw = (float)(MathHelper.atan2(x, z) * (180D / Math.PI));
-		rotationPitch = (float)(MathHelper.atan2(y, f1) * (180D / Math.PI));
-		prevRotationYaw = rotationYaw;
-		prevRotationPitch = rotationPitch;
-	}
-	
-	@Override
-	@SideOnly(Side.CLIENT)
-	public void setVelocity(double x, double y, double z)
-	{
-		motionX = x;
-		motionY = y;
-		motionZ = z;
-		if (prevRotationPitch == 0.0F && prevRotationYaw == 0.0F)
-		{
-			setRotation(x, y, z);
-			setLocationAndAngles(posX, posY, posZ, rotationYaw, rotationPitch);
+	@Environment(EnvType.CLIENT)
+	public boolean shouldRenderAtSqrDistance(double distance) {
+		double d = this.getBoundingBox().getSize() * 10.0;
+		if (Double.isNaN(d)) {
+			d = 4.0;
 		}
+		d *= 64.0;
+		return distance < d * d;
 	}
-	
-	private void setRotation(double x, double y, double z)
-	{
-		float f = MathHelper.sqrt(x * x + z * z);
-		rotationPitch = (float)(MathHelper.atan2(y, f) * (180D / Math.PI));
-		rotationYaw = (float)(MathHelper.atan2(x, z) * (180D / Math.PI));
-		prevRotationPitch = rotationPitch;
-		prevRotationYaw = rotationYaw;
+
+	/**
+	 * 조준 설정
+	 */
+	public void setAim(Entity shooter, float pitch, float yaw, float velocity, float inaccuracy) {
+		float pitchRad = (float) Math.toRadians(pitch);
+		float yawRad = (float) Math.toRadians(yaw);
+		float x = -Mth.sin(yawRad) * Mth.cos(pitchRad);
+		float y = -Mth.sin(pitchRad);
+		float z = Mth.cos(yawRad) * Mth.cos(pitchRad);
+		this.shoot(x, y, z, velocity, inaccuracy);
+
+		Vec3 motion = this.getDeltaMovement();
+		this.setDeltaMovement(motion.add(shooter.getDeltaMovement().x,
+				shooter.onGround() ? 0 : shooter.getDeltaMovement().y, shooter.getDeltaMovement().z));
 	}
-	
+
 	@Override
-	public void onUpdate()
-	{
-		if (inGround)
+	public void shoot(double x, double y, double z, float velocity, float inaccuracy) {
+		Vec3 vec = new Vec3(x, y, z)
+				.normalize()
+				.add(
+						this.random.nextGaussian() * 0.0075 * inaccuracy,
+						this.random.nextGaussian() * 0.0075 * inaccuracy,
+						this.random.nextGaussian() * 0.0075 * inaccuracy)
+				.scale(velocity);
+
+		this.setDeltaMovement(vec);
+		double horizontalDistance = vec.horizontalDistance();
+		this.setYRot((float) (Mth.atan2(vec.x, vec.z) * (180.0 / Math.PI)));
+		this.setXRot((float) (Mth.atan2(vec.y, horizontalDistance) * (180.0 / Math.PI)));
+		this.yRotO = this.getYRot();
+		this.xRotO = this.getXRot();
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+
+		if (inGround) {
 			return;
-		
-		super.onUpdate();
-		if (prevRotationPitch == 0.0F && prevRotationYaw == 0.0F)
-			setRotation(motionX, motionY, motionZ);
-		
-		Vec3d start = new Vec3d(posX, posY, posZ);
-		Vec3d end = new Vec3d(posX + motionX, posY + motionY, posZ + motionZ);
-		RayTraceResult result = world.rayTraceBlocks(start, end, false, true, false);
-		start = new Vec3d(posX, posY, posZ);
-		end = new Vec3d(posX + motionX, posY + motionY, posZ + motionZ);
-		if (result != null)
-			end = new Vec3d(result.hitVec.x, result.hitVec.y, result.hitVec.z);
-		
-		Entity entity = findEntityOnPath(start, end);
-		if (entity != null)
-			result = new RayTraceResult(entity);
-		
-		if (result != null)
-			onHit(result);
-		
-		posX += motionX;
-		posY += motionY;
-		posZ += motionZ;
-		float f4 = MathHelper.sqrt(motionX * motionX + motionZ * motionZ);
-		rotationYaw = (float)(MathHelper.atan2(motionX, motionZ) * (180D / Math.PI));
-		for (rotationPitch = (float)(MathHelper.atan2(motionY, f4) * (180D / Math.PI));
-				rotationPitch - prevRotationPitch < -180.0F; prevRotationPitch -= 360.0F) {}
-		
-		while (rotationPitch - prevRotationPitch >= 180.0F)
-			prevRotationPitch += 360.0F;
-		
-		while (rotationYaw - prevRotationYaw < -180.0F)
-			prevRotationYaw -= 360.0F;
-		
-		while (rotationYaw - prevRotationYaw >= 180.0F)
-			prevRotationYaw += 360.0F;
-		
-		rotationPitch = prevRotationPitch + (rotationPitch - prevRotationPitch) * 0.2F;
-		rotationYaw = prevRotationYaw + (rotationYaw - prevRotationYaw) * 0.2F;
+		}
+
+		Vec3 motion = this.getDeltaMovement();
+
+		// 레이트레이스
+		Vec3 start = this.position();
+		Vec3 end = start.add(motion);
+		HitResult hitResult = this.level()
+				.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+
+		if (hitResult.getType() != HitResult.Type.MISS) {
+			end = hitResult.getLocation();
+		}
+
+		// 엔티티 충돌 확인
+		EntityHitResult entityHit = this.findEntityOnPath(start, end);
+		if (entityHit != null) {
+			hitResult = entityHit;
+		}
+
+		if (hitResult != null && hitResult.getType() != HitResult.Type.MISS) {
+			this.onHit(hitResult);
+		}
+
+		// 위치 업데이트
+		this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
+
+		// 회전 업데이트
+		double horizontalDistance = motion.horizontalDistance();
+		this.setYRot((float) (Mth.atan2(motion.x, motion.z) * (180.0 / Math.PI)));
+		this.setXRot((float) (Mth.atan2(motion.y, horizontalDistance) * (180.0 / Math.PI)));
+
+		// 감속
 		float attenuation = 0.99F;
-		if (isInWater())
-		{
-			for (int i = 0; i < 4; ++i)
-			{
-				world.spawnParticle(EnumParticleTypes.WATER_BUBBLE, posX - motionX * 0.25D,
-						posY - motionY * 0.25D, posZ - motionZ * 0.25D, motionX, motionY, motionZ, new int[0]);
+		if (this.isInWater()) {
+			for (int i = 0; i < 4; ++i) {
+				this.level().addParticle(ParticleTypes.BUBBLE,
+						this.getX() - motion.x * 0.25,
+						this.getY() - motion.y * 0.25,
+						this.getZ() - motion.z * 0.25,
+						motion.x, motion.y, motion.z);
 			}
 			attenuation = 0.6F;
 		}
-		if (isWet())
-			extinguish();
-		
-		motionX *= attenuation;
-		motionY *= attenuation;
-		motionZ *= attenuation;
-		if (!hasNoGravity())
-			motionY -= 0.05000000074505806D;
-		
-		setPosition(posX, posY, posZ);
-		doBlockCollisions();
+
+		if (this.isInWaterOrRain()) {
+			this.clearFire();
+		}
+
+		this.setDeltaMovement(motion.scale(attenuation));
+
+		if (!this.isNoGravity()) {
+			Vec3 newMotion = this.getDeltaMovement();
+			this.setDeltaMovement(newMotion.x, newMotion.y - 0.05, newMotion.z);
+		}
+
+		this.checkInsideBlocks();
 	}
-	
-	protected void onHit(RayTraceResult result)
-	{
-		if (bitStack.isEmpty())
+
+	@Override
+	protected void onHit(HitResult result) {
+		if (bitStack.isEmpty()) {
 			return;
-		
-		IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.apiInstance;
-		boolean drop = true;
-		boolean isLava = false;
-		try
-		{
-			IBlockState state = api.createBrush(bitStack).getState();
-			if (state != null)
-			{
-				isLava = state.getMaterial() != Material.WATER;
-				drop = isLava && state.getMaterial() != Material.LAVA;
-			}
 		}
-		catch (InvalidBitItem e) {}
-		Entity entity = result.entityHit;
-		if (entity != null)
-		{
-			if (!world.isRemote)
-			{
-				if ((isLava ? Configs.disableIgniteEntities : Configs.disableExtinguishEntities) || drop)
-				{
-					if (!Configs.thrownBitDamageDisable)
-						entity.attackEntityFrom(DamageSource.causeThrownDamage(this, shootingEntity), Configs.thrownBitDamage);
-					
-					drop = true;
+
+		if (result instanceof EntityHitResult entityHit) {
+			this.onHitEntity(entityHit);
+		} else if (result instanceof BlockHitResult blockHit) {
+			this.onHitBlock(blockHit);
+		}
+	}
+
+	@Override
+	protected void onHitEntity(EntityHitResult result) {
+		Entity entity = result.getEntity();
+
+		if (!level().isClientSide()) {
+			boolean isLava = isLavaBit();
+			boolean drop = isLava;
+
+			if ((isLava ? Configs.disableIgniteEntities : Configs.disableExtinguishEntities) || drop) {
+				if (!Configs.thrownBitDamageDisable) {
+					entity.hurt(this.damageSources().thrown(this, this.getOwner()), Configs.thrownBitDamage);
 				}
-				else 
-				{
-					if (isLava)
-					{
-						playSound(SoundEvents.BLOCK_FIRE_AMBIENT, 1.0F, 3.6F + (rand.nextFloat() - rand.nextFloat()) * 0.4F);
+				drop = true;
+			} else {
+				if (isLava) {
+					this.playSound(SoundEvents.FIRE_AMBIENT, 1.0F,
+							3.6F + (random.nextFloat() - random.nextFloat()) * 0.4F);
+				} else {
+					this.playSound(SoundEvents.GENERIC_SWIM, 0.2F,
+							1.6F + (random.nextFloat() - random.nextFloat()) * 0.4F);
+				}
+
+				if (entity.isOnFire() != isLava) {
+					if (isLava) {
+						entity.setSecondsOnFire(Configs.thrownLavaBitBurnTime);
+					} else {
+						entity.clearFire();
+						this.playSound(SoundEvents.GENERIC_EXTINGUISH_FIRE, 0.7F,
+								1.0F + (random.nextFloat() - random.nextFloat()) * 0.4F);
 					}
-					else
-					{
-						playSound(getSwimSound(), 0.2F, 1.6F + (rand.nextFloat() - rand.nextFloat()) * 0.4F);
+				}
+
+				if (!isLava && entity instanceof Blaze) {
+					if (!Configs.thrownWaterBitBlazeDamageDisable) {
+						entity.hurt(this.damageSources().thrown(this, this.getOwner()),
+								Configs.thrownWaterBitBlazeDamage);
 					}
-					int flag = isLava ? 0 : 1;
-					if (entity.isBurning() != isLava)
-					{
-						if (isLava)
-						{
-							entity.setFire(Configs.thrownLavaBitBurnTime);
-						}
-						else
-						{
-							entity.extinguish();
-							playSound(SoundEvents.ENTITY_GENERIC_EXTINGUISH_FIRE, 0.7F, 1.0F + (rand.nextFloat() - rand.nextFloat()) * 0.4F);
-							flag = 2;
-						}
-					}
-					if (!isLava && entity instanceof EntityBlaze)
-					{
-						if (!Configs.thrownWaterBitBlazeDamageDisable)
-							entity.attackEntityFrom(DamageSource.causeThrownDamage(this, shootingEntity), Configs.thrownWaterBitBlazeDamage);
-						
-						flag = 2;
-					}
-					updateClients(new PacketBitParticles(flag, this, entity));
 				}
 			}
+
+			if (drop) {
+				this.spawnAtLocation(bitStack, 0);
+			}
+			this.discard();
 		}
-		else
-		{
-			BlockPos pos = result.getBlockPos();
-			if (!(isLava ? Configs.disableIgniteBlocks : Configs.disableExtinguishBlocks) && !drop)
-			{
-				if (!world.isRemote)
-				{
-					pos = pos.offset(result.sideHit);
-					if (isLava)
-					{
-						if (world.isAirBlock(pos))
-						{
-							playSound(SoundEvents.BLOCK_FIRE_AMBIENT, 1.0F, 3.6F + (rand.nextFloat() - rand.nextFloat()) * 0.4F);
-							world.setBlockState(pos, Blocks.FIRE.getDefaultState(), 11);
-						}
+	}
+
+	@Override
+	protected void onHitBlock(BlockHitResult result) {
+		BlockPos pos = result.getBlockPos();
+		boolean isLava = isLavaBit();
+		boolean drop = isLava;
+
+		if (!level().isClientSide()) {
+			if (!(isLava ? Configs.disableIgniteBlocks : Configs.disableExtinguishBlocks) && !drop) {
+				BlockPos offsetPos = pos.relative(result.getDirection());
+				if (isLava) {
+					if (level().isEmptyBlock(offsetPos)) {
+						this.playSound(SoundEvents.FIRE_AMBIENT, 1.0F,
+								3.6F + (random.nextFloat() - random.nextFloat()) * 0.4F);
+						level().setBlock(offsetPos, Blocks.FIRE.defaultBlockState(), 11);
 					}
-					else
-					{
-						playSound(getSwimSound(), 0.2F, 1.6F + (rand.nextFloat() - rand.nextFloat()) * 0.4F);
-						int flag = 3;
-						if (world.getBlockState(pos).getBlock() == Blocks.FIRE)
-						{
-							playSound(SoundEvents.BLOCK_FIRE_EXTINGUISH, 0.5F, 2.6F + (world.rand.nextFloat() - world.rand.nextFloat()) * 0.8F);
-							world.setBlockState(pos, Blocks.AIR.getDefaultState(), 2);
-							flag = 4;
-						}
-						Vec3d hit = result.hitVec.addVector(Utility.PIXEL_D * result.sideHit.getFrontOffsetY() * 2,
-								Utility.PIXEL_D * result.sideHit.getFrontOffsetX() * 2,
-								Utility.PIXEL_D * result.sideHit.getFrontOffsetZ() * 2);
-						updateClients(new PacketBitParticles(flag, hit, pos));
+				} else {
+					this.playSound(SoundEvents.GENERIC_SWIM, 0.2F,
+							1.6F + (random.nextFloat() - random.nextFloat()) * 0.4F);
+					if (level().getBlockState(offsetPos).is(Blocks.FIRE)) {
+						this.playSound(SoundEvents.FIRE_EXTINGUISH, 0.5F,
+								2.6F + (level().random.nextFloat() - level().random.nextFloat()) * 0.8F);
+						level().setBlock(offsetPos, Blocks.AIR.defaultBlockState(), 2);
 					}
-					setDead();
 				}
+				this.discard();
 				return;
 			}
-			if (!world.isRemote)
-			{
-				float volume = MathHelper.sqrt(motionX * motionX + motionY * motionY + motionZ * motionZ) * 0.2F;
-				if (volume > 1.0F)
-					volume = 1.0F;
-				
-				SoundEvent sound = SoundEvents.BLOCK_METAL_HIT;
-				IBlockState state = world.getBlockState(pos);
-				if (state != null)
-				{
-					SoundType soundType = state.getBlock().getSoundType(state, world, pos, this);
-					if (soundType != null)
-						sound = soundType.getFallSound();
-				}
-				playSound(sound, volume, 1.0F + (rand.nextFloat() - rand.nextFloat()) * 0.4F);
+
+			// 사운드 재생
+			Vec3 motion = this.getDeltaMovement();
+			float volume = (float) (Mth.sqrt((float) (motion.x * motion.x + motion.y * motion.y + motion.z * motion.z))
+					* 0.2F);
+			volume = Math.min(volume, 1.0F);
+
+			SoundEvent sound = SoundEvents.METAL_HIT;
+			BlockState state = level().getBlockState(pos);
+			SoundType soundType = state.getSoundType();
+			if (soundType != null) {
+				sound = soundType.getFallSound();
 			}
-			drop = !placeBit(world, bitStack, pos, result.hitVec, result.sideHit, world.isRemote);
-			if (!world.isRemote && !drop)
-				updateClients(new PacketPlaceEntityBit(bitStack, pos, result));
-		}
-		if (!world.isRemote)
-		{
-			if (drop)
-				entityDropItem(bitStack, 0);
-			
-			setDead();
+			this.playSound(sound, volume, 1.0F + (random.nextFloat() - random.nextFloat()) * 0.4F);
+
+			// 비트 배치 시도
+			drop = !placeBit(level(), bitStack, pos, result.getLocation(), result.getDirection(), false);
+
+			if (drop) {
+				this.spawnAtLocation(bitStack, 0);
+			}
+			this.discard();
 		}
 	}
-	
-	private void updateClients(IMessage message)
-	{
-		ExtraBitManipulation.packetNetwork.sendToAllAround(message, new TargetPoint(world.provider.getDimension(), posX, posY, posZ, 100));
-	}
-	
-	public static boolean placeBit(World world, ItemStack bitStack, BlockPos pos, Vec3d hitVec, EnumFacing sideHit, boolean simulate)
-	{
-		try
-		{
-			IChiselAndBitsAPI api2 = ChiselsAndBitsAPIAccess.apiInstance;
-			IBitLocation bitLoc = api2.getBitPos((float) hitVec.x - pos.getX(), (float) hitVec.y - pos.getY(),
-					(float) hitVec.z - pos.getZ(), sideHit, pos, false);
-			Vec3d center = new Vec3d(bitLoc.getBitX() * Utility.PIXEL_D + pos.getX() + Utility.PIXEL_D * sideHit.getFrontOffsetX(),
-					bitLoc.getBitY() * Utility.PIXEL_D + pos.getY() + Utility.PIXEL_D * sideHit.getFrontOffsetY(),
-					bitLoc.getBitZ() * Utility.PIXEL_D + pos.getZ() + Utility.PIXEL_D * sideHit.getFrontOffsetZ());
-			pos = new BlockPos(center);
-			IBitAccess bitAccess = api2.getBitAccess(world, pos);
-			if (api2.canBeChiseled(world, pos))
-			{
-				int x = (int) (Math.ceil((int) ((center.x - pos.getX()) / Utility.PIXEL_D)));
-				int y = (int) (Math.ceil((int) ((center.y - pos.getY()) / Utility.PIXEL_D)));
-				int z = (int) (Math.ceil((int) ((center.z - pos.getZ()) / Utility.PIXEL_D)));
-				if (bitAccess.getBitAt(x, y, z).isAir())
-				{
-					bitAccess.setBitAt(x, y, z, api2.createBrush(bitStack));
-					if (!simulate)
-						bitAccess.commitChanges(true);
-					
-					return true;
-				}
-			}
-		}
-		catch (CannotBeChiseled e) {}
-		catch (SpaceOccupied e) {}
-		catch (InvalidBitItem e) {}
+
+	/**
+	 * 용암 비트인지 확인
+	 */
+	private boolean isLavaBit() {
+		// TODO: ChiselsAndBits API 연동
 		return false;
 	}
-	
+
+	/**
+	 * 비트 배치
+	 */
+	public static boolean placeBit(Level level, ItemStack bitStack, BlockPos pos, Vec3 hitVec, Direction sideHit,
+			boolean simulate) {
+		// TODO: ChiselsAndBits API 연동하여 비트 배치
+		return false;
+	}
+
+	/**
+	 * 경로 상의 엔티티 찾기
+	 */
 	@Nullable
-	protected Entity findEntityOnPath(Vec3d start, Vec3d end)
-	{
-		Entity entity = null;
-		List<Entity> list = world.getEntitiesWithinAABBExcludingEntity(this, getEntityBoundingBox().expand(motionX, motionY, motionZ).grow(1.0D));
-		double d0 = 0.0D;
-		for (int i = 0; i < list.size(); ++i)
-		{
-			Entity entity1 = list.get(i);
-			if (!entity1.canBeCollidedWith() || (entity1 == shootingEntity && ticksExisted < 5))
-				continue;
-			
-			AxisAlignedBB axisalignedbb = entity1.getEntityBoundingBox().grow(0.30000001192092896D);
-			RayTraceResult raytraceresult = axisalignedbb.calculateIntercept(start, end);
-			if (raytraceresult != null)
-			{
-				double d1 = start.squareDistanceTo(raytraceresult.hitVec);
-				if (d1 < d0 || d0 == 0.0D)
-				{
-					entity = entity1;
-					d0 = d1;
-				}
-			}
+	protected EntityHitResult findEntityOnPath(Vec3 start, Vec3 end) {
+		return ProjectileUtil.getEntityHitResult(
+				this.level(), this, start, end,
+				this.getBoundingBox().expandTowards(this.getDeltaMovement()).inflate(1.0),
+				entity -> !entity.isSpectator() && entity.isAlive() && entity.isPickable()
+						&& entity != this.getOwner());
+	}
+
+	@Override
+	protected void addAdditionalSaveData(CompoundTag compound) {
+		super.addAdditionalSaveData(compound);
+		compound.putBoolean("inGround", inGround);
+		if (!bitStack.isEmpty()) {
+			compound.put(NBTKeys.ENTITY_BIT_STACK, bitStack.save(new CompoundTag()));
 		}
-		return entity;
 	}
-	
+
 	@Override
-	public void writeEntityToNBT(NBTTagCompound compound)
-	{
-		compound.setByte("inGround", (byte)(inGround ? 1 : 0));
-		NBTTagCompound nbt = new NBTTagCompound();
-		bitStack.writeToNBT(nbt);
-		compound.setTag(NBTKeys.ENTITY_BIT_STACK, nbt);
+	protected void readAdditionalSaveData(CompoundTag compound) {
+		super.readAdditionalSaveData(compound);
+		inGround = compound.getBoolean("inGround");
+		if (compound.contains(NBTKeys.ENTITY_BIT_STACK)) {
+			bitStack = ItemStack.of(compound.getCompound(NBTKeys.ENTITY_BIT_STACK));
+			this.entityData.set(DATA_BIT_STACK, bitStack);
+		}
 	}
-	
+
 	@Override
-	public void readEntityFromNBT(NBTTagCompound compound)
-	{
-		inGround = compound.getByte("inGround") == 1;
-		bitStack = new ItemStack(compound.getCompoundTag(NBTKeys.ENTITY_BIT_STACK));
-	}
-	
-	@Override
-	public void writeSpawnData(ByteBuf buffer)
-	{
-		ByteBufUtils.writeItemStack(buffer, bitStack);
-		buffer.writeDouble(motionX);
-		buffer.writeDouble(motionY);
-		buffer.writeDouble(motionZ);
-	}
-	
-	@Override
-	public void readSpawnData(ByteBuf buffer)
-	{
-		bitStack = ByteBufUtils.readItemStack(buffer);
-		motionX = buffer.readDouble();
-		motionY = buffer.readDouble();
-		motionZ = buffer.readDouble();
-	}
-	
-	@Override
-	public boolean canBeAttackedWithItem()
-	{
+	public boolean isAttackable() {
 		return false;
 	}
 
 	@Override
-	public float getEyeHeight()
-	{
+	protected float getEyeHeight(net.minecraft.world.entity.Pose pose,
+			net.minecraft.world.entity.EntityDimensions size) {
 		return 0.0F;
 	}
-	
-	@Override
-	public boolean canPassengerSteer()
-	{
-		return true;
-	}
-	
 }

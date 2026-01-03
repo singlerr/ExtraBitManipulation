@@ -1,39 +1,32 @@
 package com.phylogeny.extrabitmanipulation.api.jei.icon;
 
-import java.util.ArrayList;
 import java.util.List;
+import mezz.jei.api.helpers.IGuiHelper;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.item.ItemStack;
+/**
+ * CategoryIconStackList - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ * 
+ * 아이템 스택 리스트 기반 카테고리 아이콘
+ */
+public class CategoryIconStackList extends CategoryIconBase {
 
-import com.phylogeny.extrabitmanipulation.api.jei.CycleTimer;
+	private final List<ItemStack> stacks;
+	private final IGuiHelper guiHelper;
 
-public class CategoryIconStackList extends CategoryIconBase
-{
-	private static List<ItemStack> stacks = new ArrayList<ItemStack>();
-	private final int itemCycleOffset = (int) (Math.random() * 1000);
-	private CycleTimer cycleTimer;
-	
-	public CategoryIconStackList(int width, int height, List<ItemStack> stacks)
-	{
+	public CategoryIconStackList(IGuiHelper guiHelper, List<ItemStack> stacks, int width, int height) {
 		super(width, height);
+		this.guiHelper = guiHelper;
 		this.stacks = stacks;
-		cycleTimer = new CycleTimer(itemCycleOffset);
 	}
-	
+
 	@Override
-	public void draw(Minecraft minecraft, int xOffset, int yOffset, int maskTop, int maskBottom, int maskLeft, int maskRight)
-	{
-		cycleTimer.onDraw();
-		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-		GlStateManager.enableDepth();
-		GlStateManager.enableRescaleNormal();
-		RenderHelper.enableGUIStandardItemLighting();
-		Minecraft.getMinecraft().getRenderItem().renderItemIntoGUI(cycleTimer.getCycledItem(stacks), xOffset + maskLeft, yOffset + maskTop);
-		RenderHelper.disableStandardItemLighting();
-		GlStateManager.disableRescaleNormal();
+	public void draw(GuiGraphics guiGraphics, int xOffset, int yOffset) {
+		if (stacks != null && !stacks.isEmpty()) {
+			int index = (int) ((System.currentTimeMillis() / 1000) % stacks.size());
+			ItemStack stack = stacks.get(index);
+			guiGraphics.renderItem(stack, xOffset, yOffset);
+		}
 	}
-	
 }

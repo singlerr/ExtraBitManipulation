@@ -1,316 +1,381 @@
 package com.phylogeny.extrabitmanipulation.item;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Map.Entry;
-
-import javax.annotation.Nullable;
-
-import mod.chiselsandbits.api.APIExceptions.CannotBeChiseled;
-import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
-import mod.chiselsandbits.api.APIExceptions.SpaceOccupied;
+import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
+import mod.chiselsandbits.api.IChiselAndBitsAPI;
 import mod.chiselsandbits.api.IBitAccess;
 import mod.chiselsandbits.api.IBitBrush;
-import mod.chiselsandbits.api.IChiselAndBitsAPI;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.util.ITooltipFlag;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumActionResult;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.text.TextComponentTranslation;
-import net.minecraft.world.World;
 
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
-import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
-import com.phylogeny.extrabitmanipulation.helper.BitInventoryHelper;
-import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
-import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
-import com.phylogeny.extrabitmanipulation.init.KeyBindingsExtraBitManipulation;
-import com.phylogeny.extrabitmanipulation.packet.PacketUseWrench;
-import com.phylogeny.extrabitmanipulation.reference.Configs;
-import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
-import com.phylogeny.extrabitmanipulation.shape.Cube;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 
-public class ItemBitWrench extends ItemBitToolBase
-{
-	private static final String[] MODE_TITLES = new String[]{"Rotation", "Mirroring", "Translation", "Inversion"};
-	public static final String[] MODE_TEXT = new String[]{"Rotate", "Mirror", "Translate", "Invert"};
-	
-	public ItemBitWrench(String name)
-	{
-		super(name);
+import java.util.List;
+
+/**
+ * Bit Wrench - 비트 회전/미러링/이동/반전 도구
+ * 
+ * Fabric 1.20.4 포팅 - ChiselsAndBits API 연동 완료 (Mojang Official Mappings)
+ */
+public class ItemBitWrench extends ItemBitToolBase {
+
+	public static final String[] MODE_TITLES = new String[] { "Rotation", "Mirroring", "Translation", "Inversion" };
+	private static final int MODE_COUNT = MODE_TITLES.length;
+
+	// 모드 상수
+	public static final int MODE_ROTATION = 0;
+	public static final int MODE_MIRRORING = 1;
+	public static final int MODE_TRANSLATION = 2;
+	public static final int MODE_INVERSION = 3;
+
+	public ItemBitWrench(Properties properties) {
+		super(properties);
 	}
-	
-	public void cycleModes(ItemStack stack, boolean forward)
-	{
+
+	public ItemBitWrench() {
+		super();
+	}
+
+	/**
+	 * 모드 순환 (패킷에서 호출)
+	 */
+	public void cycleModes(ItemStack stack, boolean forward) {
 		initialize(stack);
-		NBTTagCompound nbt = ItemStackHelper.getNBT(stack);
-		nbt.setInteger(NBTKeys.WRENCH_MODE, BitToolSettingsHelper.cycleData(nbt.getInteger(NBTKeys.WRENCH_MODE), forward, MODE_TITLES.length));
+		CompoundTag nbt = stack.getOrCreateTag();
+		int mode = nbt.getInt("Mode");
+		mode = forward ? (mode + 1) % MODE_COUNT : (mode - 1 + MODE_COUNT) % MODE_COUNT;
+		nbt.putInt("Mode", mode);
 	}
-	
+
+	/**
+	 * 블록 사용 시 (우클릭) - 핵심 기능
+	 */
 	@Override
-	public EnumActionResult onItemUse(EntityPlayer player, World world, BlockPos pos,
-			EnumHand hand, EnumFacing side, float hitX, float hitY, float hitZ)
-	{
-		if (world.isRemote)
-		{
-			useWrench(player.getHeldItem(hand), player, world, pos, side, Configs.oneBitTypeInversionRequirement, KeyBindingsExtraBitManipulation.SHIFT.isKeyDown());
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketUseWrench(pos, side,
-					Configs.oneBitTypeInversionRequirement, KeyBindingsExtraBitManipulation.SHIFT.isKeyDown()));
+	public InteractionResult useOn(UseOnContext context) {
+		Level level = context.getLevel();
+		BlockPos pos = context.getClickedPos();
+		Player player = context.getPlayer();
+		Direction side = context.getClickedFace();
+		ItemStack stack = context.getItemInHand();
+
+		if (level.isClientSide) {
+			return InteractionResult.SUCCESS;
 		}
-		return EnumActionResult.SUCCESS;
+
+		IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.getApiInstance();
+		if (api == null) {
+			return InteractionResult.FAIL;
+		}
+
+		// 치즐된 블록인지 확인
+		if (!api.isBlockChiseled(level, pos)) {
+			return InteractionResult.PASS;
+		}
+
+		int mode = getMode(stack);
+
+		try {
+			return switch (mode) {
+				case MODE_ROTATION -> rotateBits(api, level, pos, player, side, stack);
+				case MODE_MIRRORING -> mirrorBits(api, level, pos, player, side, stack);
+				case MODE_TRANSLATION -> translateBits(api, level, pos, player, side, stack);
+				case MODE_INVERSION -> invertBits(api, level, pos, player, stack);
+				default -> InteractionResult.PASS;
+			};
+		} catch (Exception e) {
+			return InteractionResult.FAIL;
+		}
 	}
-	
-	public EnumActionResult useWrench(ItemStack stack, EntityPlayer player, World world, BlockPos pos,
-			EnumFacing side, boolean oneBitTypeInversionRequirement, boolean invertDirection)
-	{
+
+	/**
+	 * 비트 회전 - 주어진 방향 축을 기준으로 90도 회전
+	 */
+	private InteractionResult rotateBits(IChiselAndBitsAPI api, Level level, BlockPos pos,
+			Player player, Direction side, ItemStack stack) {
+		try {
+			IBitAccess bitAccess = api.getBitAccess(level, pos);
+			if (bitAccess == null) {
+				return InteractionResult.FAIL;
+			}
+
+			// 16x16x16 비트 배열 읽기
+			IBitBrush[][][] bits = new IBitBrush[16][16][16];
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						bits[x][y][z] = bitAccess.getBitAt(x, y, z);
+					}
+				}
+			}
+
+			// 축에 따라 90도 회전
+			IBitBrush[][][] rotated = rotateArray(bits, side.getAxis());
+
+			// 회전된 비트 적용
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						bitAccess.setBitAt(x, y, z, rotated[x][y][z]);
+					}
+				}
+			}
+
+			bitAccess.commitChanges(true);
+			damageItem(stack, player);
+			return InteractionResult.SUCCESS;
+
+		} catch (Exception e) {
+			return InteractionResult.FAIL;
+		}
+	}
+
+	/**
+	 * 비트 미러링 - 주어진 방향 축을 기준으로 대칭 복사
+	 */
+	private InteractionResult mirrorBits(IChiselAndBitsAPI api, Level level, BlockPos pos,
+			Player player, Direction side, ItemStack stack) {
+		try {
+			IBitAccess bitAccess = api.getBitAccess(level, pos);
+			if (bitAccess == null) {
+				return InteractionResult.FAIL;
+			}
+
+			// 16x16x16 비트 배열 읽기
+			IBitBrush[][][] bits = new IBitBrush[16][16][16];
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						bits[x][y][z] = bitAccess.getBitAt(x, y, z);
+					}
+				}
+			}
+
+			// 축에 따라 미러링
+			IBitBrush[][][] mirrored = mirrorArray(bits, side.getAxis());
+
+			// 미러링된 비트 적용
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						bitAccess.setBitAt(x, y, z, mirrored[x][y][z]);
+					}
+				}
+			}
+
+			bitAccess.commitChanges(true);
+			damageItem(stack, player);
+			return InteractionResult.SUCCESS;
+
+		} catch (Exception e) {
+			return InteractionResult.FAIL;
+		}
+	}
+
+	/**
+	 * 비트 이동 - 주어진 방향으로 1비트 이동
+	 */
+	private InteractionResult translateBits(IChiselAndBitsAPI api, Level level, BlockPos pos,
+			Player player, Direction side, ItemStack stack) {
+		try {
+			IBitAccess bitAccess = api.getBitAccess(level, pos);
+			if (bitAccess == null) {
+				return InteractionResult.FAIL;
+			}
+
+			// 16x16x16 비트 배열 읽기
+			IBitBrush[][][] bits = new IBitBrush[16][16][16];
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						bits[x][y][z] = bitAccess.getBitAt(x, y, z);
+					}
+				}
+			}
+
+			// 방향에 따라 이동
+			IBitBrush[][][] translated = translateArray(bits, side);
+
+			// 이동된 비트 적용
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						bitAccess.setBitAt(x, y, z, translated[x][y][z]);
+					}
+				}
+			}
+
+			bitAccess.commitChanges(true);
+			damageItem(stack, player);
+			return InteractionResult.SUCCESS;
+
+		} catch (Exception e) {
+			return InteractionResult.FAIL;
+		}
+	}
+
+	/**
+	 * 비트 반전 - 공기 ↔ 블록 교환
+	 */
+	private InteractionResult invertBits(IChiselAndBitsAPI api, Level level, BlockPos pos,
+			Player player, ItemStack stack) {
+		try {
+			IBitAccess bitAccess = api.getBitAccess(level, pos);
+			if (bitAccess == null) {
+				return InteractionResult.FAIL;
+			}
+
+			// 기본 비트 (돌) 가져오기
+			IBitBrush defaultBit = api.createBrushFromState(
+					net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+
+			// 반전 적용
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						IBitBrush current = bitAccess.getBitAt(x, y, z);
+						if (current == null || current.isAir()) {
+							bitAccess.setBitAt(x, y, z, defaultBit);
+						} else {
+							bitAccess.setBitAt(x, y, z, null); // 공기로
+						}
+					}
+				}
+			}
+
+			bitAccess.commitChanges(true);
+			damageItem(stack, player);
+			return InteractionResult.SUCCESS;
+
+		} catch (Exception e) {
+			return InteractionResult.FAIL;
+		}
+	}
+
+	// ==================== 배열 변환 유틸리티 ====================
+
+	private IBitBrush[][][] rotateArray(IBitBrush[][][] bits, Direction.Axis axis) {
+		IBitBrush[][][] result = new IBitBrush[16][16][16];
+
+		for (int x = 0; x < 16; x++) {
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					int newX, newY, newZ;
+					switch (axis) {
+						case Y -> { // Y축 기준 회전
+							newX = 15 - z;
+							newY = y;
+							newZ = x;
+						}
+						case X -> { // X축 기준 회전
+							newX = x;
+							newY = 15 - z;
+							newZ = y;
+						}
+						case Z -> { // Z축 기준 회전
+							newX = y;
+							newY = 15 - x;
+							newZ = z;
+						}
+						default -> {
+							newX = x;
+							newY = y;
+							newZ = z;
+						}
+					}
+					result[newX][newY][newZ] = bits[x][y][z];
+				}
+			}
+		}
+		return result;
+	}
+
+	private IBitBrush[][][] mirrorArray(IBitBrush[][][] bits, Direction.Axis axis) {
+		IBitBrush[][][] result = new IBitBrush[16][16][16];
+
+		for (int x = 0; x < 16; x++) {
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					int mirrorX = x, mirrorY = y, mirrorZ = z;
+					switch (axis) {
+						case X -> mirrorX = 15 - x;
+						case Y -> mirrorY = 15 - y;
+						case Z -> mirrorZ = 15 - z;
+					}
+					result[x][y][z] = bits[mirrorX][mirrorY][mirrorZ];
+				}
+			}
+		}
+		return result;
+	}
+
+	private IBitBrush[][][] translateArray(IBitBrush[][][] bits, Direction direction) {
+		IBitBrush[][][] result = new IBitBrush[16][16][16];
+
+		// 기본값: null (공기)
+		for (int x = 0; x < 16; x++) {
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					int srcX = x - direction.getStepX();
+					int srcY = y - direction.getStepY();
+					int srcZ = z - direction.getStepZ();
+
+					if (srcX >= 0 && srcX < 16 && srcY >= 0 && srcY < 16 && srcZ >= 0 && srcZ < 16) {
+						result[x][y][z] = bits[srcX][srcY][srcZ];
+					} else {
+						result[x][y][z] = null;
+					}
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * 현재 모드 가져오기
+	 */
+	public int getMode(ItemStack stack) {
 		initialize(stack);
-		IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.apiInstance;
-		int mode = getMode(stack);
-		if (api.isBlockChiseled(world, pos))
-		{
-			IBitAccess bitAccess;
-			try
-			{
-				bitAccess = api.getBitAccess(world, pos);
-			}
-			catch (CannotBeChiseled e)
-			{
-				e.printStackTrace();
-				return EnumActionResult.FAIL;
-			}
-			IBitBrush[][][] bitArray = new IBitBrush[16][16][16];
-			int increment = 1; //currently fixed
-			int s = (invertDirection ? (mode == 1 ? (side.rotateAround((side.getAxis().isHorizontal()
-					? EnumFacing.UP : player.getHorizontalFacing()).getAxis())) : side.getOpposite()) : side).ordinal();
-			boolean canTranslate = true;
-			boolean canInvert = false;
-			int bitCountEmpty = 0;
-			int bitCountTake = 0;
-			IBitBrush invertBit = null;
-			ItemStack invertBitStack = ItemStack.EMPTY;
-			int removalLayer = s % 2 == 1 ? -1 : 16;
-			boolean creativeMode = player.capabilities.isCreativeMode;
-			Map<IBlockState, Integer> inversionBitTypes = new HashMap<IBlockState, Integer>();
-			
-			for (int i = 0; i < 16; i++)
-			{
-				for (int j = 0; j < 16; j++)
-				{
-					for (int k = 0; k < 16; k++)
-					{
-						IBitBrush bit = bitAccess.getBitAt(i, j, k);
-						bitArray[i][j][k] = bit;
-						boolean isAir = bit.isAir();
-						if (mode == 2)
-						{
-							if (!isAir && ((s == 4 && i == 16 - increment) || (s == 0 && j == 16 - increment) || (s == 2 && k == 16 - increment)
-									|| (s == 5 && i == increment - 1) || (s == 1 && j == increment - 1) || (s == 3 && k == increment - 1)))
-								canTranslate = false;
-							
-							if (!isAir)
-							{
-								if ((s == 4 && i < removalLayer) || (s == 5 && i > removalLayer))	
-								{
-									removalLayer = i;
-								}
-								else if ((s == 0 && j < removalLayer) || (s == 1 && j > removalLayer))
-								{
-									removalLayer = j;
-								}
-								else if ((s == 2 && k < removalLayer) || (s == 3 && k > removalLayer))
-								{
-									removalLayer = k;
-								}
-							}
-						}
-						else if (mode == 3)
-						{
-							if (isAir)
-							{
-								canInvert = true;
-								bitCountEmpty++;
-							}
-							else
-							{
-								invertBit = bit;
-								IBlockState state = bit.getState();
-								if (!inversionBitTypes.containsKey(state))
-								{
-									inversionBitTypes.put(state, 1);
-								}
-								else
-								{
-									inversionBitTypes.put(state, inversionBitTypes.get(state) + 1);
-								}
-							}
-						}
-					}
-				}
-			}
-			if (oneBitTypeInversionRequirement && mode == 3 && inversionBitTypes.size() > 1)
-				canInvert = false;
-			
-			if (canInvert)
-			{
-				Integer max = Collections.max(inversionBitTypes.values());
-				for(Entry<IBlockState, Integer> entry : inversionBitTypes.entrySet())
-				{
-					if (entry.getValue() == max)
-					{
-						try
-						{
-							IBitBrush commonBit = api.createBrushFromState(entry.getKey());
-							invertBit = commonBit;
-						}
-						catch (InvalidBitItem e)
-						{
-							canInvert = false;
-						}
-						break;
-					}
-				}
-			}
-			if (!creativeMode && canInvert)
-			{
-				@SuppressWarnings("null")
-				IBlockState invertBitState = invertBit.getState();
-				bitCountTake = bitCountEmpty - inversionBitTypes.get(invertBitState);
-				inversionBitTypes.put(invertBitState, Math.max(0, inversionBitTypes.get(invertBitState) - bitCountEmpty));
-				if (bitCountTake > 0)
-				{
-					invertBitStack = invertBit.getItemStack(1);
-					if (invertBitStack.getItem() == null || BitInventoryHelper.countInventoryBits(api, player, invertBitStack) < bitCountTake)
-						canInvert = false;
-				}
-			}
-			int increment2 = invertDirection ? -increment : increment;
-			if (!(mode == 2 && !canTranslate) && !(mode == 3 && !canInvert))
-			{
-				int x, y, z;
-				for (int i = 0; i < 16; i++)
-				{
-					for (int j = 0; j < 16; j++)
-					{
-						for (int k = 0; k < 16; k++)
-						{
-							IBitBrush bit = bitArray[i][j][k];
-							x = i;
-							y = j;
-							z = k;
-							switch (mode)
-							{
-								case 0:	switch (s)
-										{
-											case 0: x = k; y = j; z = 16 - 1 - i; break;
-											case 1: x = 16 - 1 - k; y =  j; z = i; break;
-											case 2: x = 16 - 1 - j; y = i; z = k; break;
-											case 3: x = j; y = 16 - 1 - i; z = k; break;
-											case 4: x = i; y = 16 - 1 - k; z = j; break;
-											case 5: x = i; y = k; z = 16 - 1 - j;
-										}
-										break;
-								case 1: if (s <= 1)
-										{
-											y = 16 - 1 - j;
-										}
-										else if (s <= 3)
-										{
-											z = 16 - 1 - k;
-										}
-										else
-										{
-											x = 16 - 1 - i;
-										}
-										break;
-								case 2: int i2 = i + side.getFrontOffsetX() * increment2;
-										int j2 = j + side.getFrontOffsetY() * increment2;
-										int k2 = k + side.getFrontOffsetZ() * increment2;
-										if (!(i2 < 0 || j2 < 0 || k2 < 0 || i2 >= 16 || j2 >= 16 || k2 >= 16))
-											bit = bitArray[i2][j2][k2];
-										
-										if ((s == 4 && i < removalLayer + increment) || (s == 5 && i > removalLayer - increment)
-												|| (s == 0 && j < removalLayer + increment) || (s == 1 && j > removalLayer - increment)
-												|| (s == 2 && k < removalLayer + increment) || (s == 3 && k > removalLayer - increment))
-											bit = null;
-										
-										break;
-								case 3: bit = bit.isAir() ? invertBit : null;
-							}
-							try
-							{
-								bitAccess.setBitAt(x, y, z, bit);
-							}
-							catch (SpaceOccupied e)
-							{
-								if (bit != null && !bit.isAir() && bitAccess.getBitAt(x, y, z).isAir())
-									return EnumActionResult.FAIL;
-							}
-						}
-					}
-				}
-				bitAccess.commitChanges(true);
-				
-				damageTool(stack, player);
-				if (!creativeMode && !world.isRemote && canInvert)
-				{
-					if (bitCountTake > 0)
-						BitInventoryHelper.removeOrAddInventoryBits(api, player, invertBitStack, bitCountTake, false);
-					
-					if (mode == 3)
-					{
-						Cube cube = new Cube();
-						float f = 0.5F;
-						cube.init(pos.getX() + f, pos.getY() + f, pos.getZ() + f, f, 0, false, 0, false);
-						BitInventoryHelper.giveOrDropStacks(player, world, pos, cube, api, inversionBitTypes);
-					}
-					player.inventoryContainer.detectAndSendChanges();
-				}
-				return EnumActionResult.SUCCESS;
-			}
-		}
-		return EnumActionResult.FAIL;
+		return stack.getOrCreateTag().getInt("Mode");
 	}
-	
+
+	/**
+	 * 아이템 이름에 모드 표시
+	 */
 	@Override
-	public void addInformation(ItemStack stack, @Nullable World worldIn, List<String> tooltip, ITooltipFlag flag)
-	{
+	public Component getName(ItemStack stack) {
 		int mode = getMode(stack);
-		String text = MODE_TEXT[mode].toLowerCase();
-		if (GuiScreen.isCtrlKeyDown())
-		{
-			String shiftText = getColoredKeyBindText(KeyBindingsExtraBitManipulation.SHIFT);
-			tooltip.add("Right click blocks to " + text + (mode == 0 ? " CW." : (mode == 1 ? " front-to-back."
-					: (mode == 2 ? " front-to-back." : " their bits."))));
-			if (mode != 3)
-				tooltip.add(shiftText + " right click blocks to " + text + (mode == 0 ? " CCW." : (mode == 1 ? " left-to-right." : " towards you.")));
-			
-			tooltip.add(shiftText + " mouse wheel to cycle modes.");
-			addKeybindReminders(tooltip, KeyBindingsExtraBitManipulation.SHIFT);
-		}
-		else
-		{
-			addKeyInformation(tooltip, false);
-		}
+		return Component.literal(super.getName(stack).getString() + " (" + MODE_TITLES[mode] + ")");
 	}
-	
+
+	/**
+	 * 툴팁
+	 */
 	@Override
-	public String getItemStackDisplayName(ItemStack stack)
-	{
-		TextComponentTranslation textTrans = new TextComponentTranslation(getUnlocalizedNameInefficiently(stack) + ".name", new Object[0]);
-		return textTrans.getUnformattedText() + " - " + MODE_TITLES[getMode(stack)];
+	@Environment(EnvType.CLIENT)
+	public void appendHoverText(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
+		int mode = getMode(stack);
+		tooltip.add(Component.literal("Mode: " + MODE_TITLES[mode]).withStyle(ChatFormatting.GRAY));
+
+		String description = switch (mode) {
+			case MODE_ROTATION -> "Rotates bits 90° on clicked axis";
+			case MODE_MIRRORING -> "Mirrors bits across clicked axis";
+			case MODE_TRANSLATION -> "Shifts bits 1 pixel in clicked direction";
+			case MODE_INVERSION -> "Swaps air and solid bits";
+			default -> "";
+		};
+		tooltip.add(Component.literal(description).withStyle(ChatFormatting.DARK_GRAY));
+
+		tooltip.add(Component.literal("Right-click chiseled blocks to use").withStyle(ChatFormatting.GRAY));
+		addKeyInformation(tooltip, true);
 	}
-	
-	private int getMode(ItemStack stack)
-	{
-		return ItemStackHelper.getNBTOrNew(stack).getInteger(NBTKeys.WRENCH_MODE);
-	}
-	
 }

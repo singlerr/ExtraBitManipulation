@@ -1,167 +1,55 @@
 package com.phylogeny.extrabitmanipulation.init;
 
-import com.phylogeny.extrabitmanipulation.armor.ChiseledArmorStackHandeler.ChiseledArmorBakedModel;
-import com.phylogeny.extrabitmanipulation.armor.model.cnpc.CustomNPCsModels;
-import com.phylogeny.extrabitmanipulation.armor.model.mpm.MorePlayerModelsModels;
-import com.phylogeny.extrabitmanipulation.armor.model.vanilla.ModelChiseledArmor;
-import com.phylogeny.extrabitmanipulation.armor.model.vanilla.ModelChiseledArmorLeggings;
-import com.phylogeny.extrabitmanipulation.block.BlockExtraBitManipulationBase;
-import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorMovingPart;
-import com.phylogeny.extrabitmanipulation.item.ItemExtraBitManipulationBase;
-import com.phylogeny.extrabitmanipulation.reference.Configs;
-import com.phylogeny.extrabitmanipulation.reference.CustomNPCsReferences;
-import com.phylogeny.extrabitmanipulation.reference.MorePlayerModelsReference;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 
-import net.minecraft.block.Block;
-import net.minecraft.client.model.ModelBiped;
-import net.minecraft.client.renderer.block.model.ModelResourceLocation;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.inventory.EntityEquipmentSlot;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemArmor.ArmorMaterial;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.client.event.ModelBakeEvent;
-import net.minecraftforge.client.model.ModelLoader;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+/**
+ * ModelRegistration - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * 모델 등록
+ * 
+ * Fabric에서는 모델을 assets/extrabitmanipulation/models/item/ 디렉토리에 JSON으로 정의합니다.
+ * 커스텀 렌더링이 필요한 경우 ModelLoadingPlugin을 사용합니다.
+ */
+@Environment(EnvType.CLIENT)
+public class ModelRegistration {
 
-public class ModelRegistration
-{
-	private static final String ARMOR_TEXTURE_PATH_DIANOND = Reference.MOD_ID + ":textures/armor/chiseled_armor_diamond.png";
-	private static final String ARMOR_TEXTURE_PATH_IRON = Reference.MOD_ID + ":textures/armor/chiseled_armor_iron.png";
-	private static ModelBiped armorModelEmpty, armorModel, armorModelLeggings, armorModelMPM, armorModelLeggingsMPM, armorModelCNPC, armorModelLeggingsCNPC;
-	
-	public static void registerItemModels()
-	{
-		registerChiseledArmorItemModel(ItemsExtraBitManipulation.chiseledHelmetDiamond);
-		registerChiseledArmorItemModel(ItemsExtraBitManipulation.chiseledChestplateDiamond);
-		registerChiseledArmorItemModel(ItemsExtraBitManipulation.chiseledLeggingsDiamond);
-		registerChiseledArmorItemModel(ItemsExtraBitManipulation.chiseledBootsDiamond);
-		registerChiseledArmorItemModel(ItemsExtraBitManipulation.chiseledHelmetIron);
-		registerChiseledArmorItemModel(ItemsExtraBitManipulation.chiseledChestplateIron);
-		registerChiseledArmorItemModel(ItemsExtraBitManipulation.chiseledLeggingsIron);
-		registerChiseledArmorItemModel(ItemsExtraBitManipulation.chiseledBootsIron);
-		registerItemModel(ItemsExtraBitManipulation.diamondNugget);
-		registerItemModel(ItemsExtraBitManipulation.bitWrench);
-		registerItemModel(ItemsExtraBitManipulation.sculptingLoop);
-		registerItemModel(ItemsExtraBitManipulation.sculptingSquare);
-		registerItemModel(ItemsExtraBitManipulation.sculptingSpadeCurved);
-		registerItemModel(ItemsExtraBitManipulation.sculptingSpadeSquared);
-		registerItemModel(ItemsExtraBitManipulation.modelingTool);
-		registerItemModel(ItemsExtraBitManipulation.modelingToolHead);
-		registerItemModel(ItemsExtraBitManipulation.bitWrenchHead);
-		registerItemModel(ItemsExtraBitManipulation.sculptingLoopHead);
-		registerItemModel(ItemsExtraBitManipulation.sculptingSquareHead);
-		registerItemModel(ItemsExtraBitManipulation.sculptingSpadeCurvedHead);
-		registerItemModel(ItemsExtraBitManipulation.sculptingSpadeSquaredHead);
-		registerItemBlockModel(BlocksExtraBitManipulation.bodyPartTemplate);
-		armorModel = new ModelChiseledArmor();
-		armorModelLeggings = new ModelChiseledArmorLeggings();
-		armorModelEmpty = new ModelBiped();
-		if (MorePlayerModelsReference.isLoaded)
-		{
-			MorePlayerModelsModels.initModels();
-			armorModelMPM = MorePlayerModelsModels.ARMOR_MODEL_MPM;
-			armorModelLeggingsMPM = MorePlayerModelsModels.ARMOR_MODEL_LEGGINGS_MPM;
-		}
-		if (CustomNPCsReferences.isLoaded)
-		{
-			CustomNPCsModels.initModels();
-			armorModelCNPC = CustomNPCsModels.ARMOR_MODEL_CNPC;
-			armorModelLeggingsCNPC = CustomNPCsModels.ARMOR_MODEL_LEGGINGS_CNPC;
-		}
-		armorModelEmpty.bipedHead.cubeList.clear();
-		armorModelEmpty.bipedBody.cubeList.clear();
-		armorModelEmpty.bipedRightArm.cubeList.clear();
-		armorModelEmpty.bipedLeftArm.cubeList.clear();
-		armorModelEmpty.bipedRightLeg.cubeList.clear();
-		armorModelEmpty.bipedLeftLeg.cubeList.clear();
-		registerIsolatedModels(ItemsExtraBitManipulation.chiseledHelmetDiamond, ArmorMovingPart.initAndGetIconModelLocations());
+	private static final String ARMOR_TEXTURE_PATH_DIAMOND = ExtraBitManipulation.MOD_ID
+			+ ":textures/armor/chiseled_armor_diamond.png";
+	private static final String ARMOR_TEXTURE_PATH_IRON = ExtraBitManipulation.MOD_ID
+			+ ":textures/armor/chiseled_armor_iron.png";
+
+	public static void registerItemModels() {
+		ExtraBitManipulation.LOGGER.info("Registering item models");
+
+		// Fabric에서는 모델을 JSON 파일로 정의합니다.
+		// 커스텀 모델이 필요한 경우:
+		// - ModelLoadingPlugin.register() 사용
+		// - BakedModel 직접 구현
+
+		// TODO: Chiseled Armor 커스텀 모델 구현
+
+		ExtraBitManipulation.LOGGER.info("Item models registered");
 	}
-	
-	@SubscribeEvent
-	public void onModelBakeEvent(ModelBakeEvent event)
-	{
-		registerBakedItemModel(event, ItemsExtraBitManipulation.chiseledHelmetDiamond);
-		registerBakedItemModel(event, ItemsExtraBitManipulation.chiseledChestplateDiamond);
-		registerBakedItemModel(event, ItemsExtraBitManipulation.chiseledLeggingsDiamond);
-		registerBakedItemModel(event, ItemsExtraBitManipulation.chiseledBootsDiamond);
-		registerBakedItemModel(event, ItemsExtraBitManipulation.chiseledHelmetIron);
-		registerBakedItemModel(event, ItemsExtraBitManipulation.chiseledChestplateIron);
-		registerBakedItemModel(event, ItemsExtraBitManipulation.chiseledLeggingsIron);
-		registerBakedItemModel(event, ItemsExtraBitManipulation.chiseledBootsIron);
+
+	/**
+	 * 갑옷 텍스처 경로 가져오기
+	 */
+	public static String getArmorTextureDiamond() {
+		return ARMOR_TEXTURE_PATH_DIAMOND;
 	}
-	
-	private static void registerBakedItemModel(ModelBakeEvent event, Item item)
-	{
-		event.getModelRegistry().putObject(new ModelResourceLocation(item.getRegistryName(), "inventory"), new ChiseledArmorBakedModel());
+
+	public static String getArmorTextureIron() {
+		return ARMOR_TEXTURE_PATH_IRON;
 	}
-	
-	private static void registerItemBlockModel(Block block)
-	{
-		Item item = Item.getItemFromBlock(block);
-		if (item != null)
-			registerItemModel(item, ((BlockExtraBitManipulationBase) block).getName());
+
+	/**
+	 * 갑옷 모델 렌더링 모드
+	 */
+	public enum ArmorModelRenderMode {
+		IF_EMPTY,
+		NEVER,
+		ALWAYS
 	}
-	
-	private static void registerItemModel(Item item)
-	{
-		registerItemModel(item, ((ItemExtraBitManipulationBase) item).getName());
-	}
-	
-	private static void registerChiseledArmorItemModel(Item item)
-	{
-		ItemChiseledArmor armorPiece = ((ItemChiseledArmor) item);
-		ResourceLocation name = armorPiece.getRegistryName();
-		if (name == null)
-			return;
-		
-		registerItemModel(armorPiece, name.getResourcePath());
-		registerIsolatedModels(armorPiece, armorPiece.initItemModelLocation());
-		armorPiece.armorType.initIconStack(armorPiece);
-	}
-	
-	private static void registerItemModel(Item item, String name)
-	{
-		ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(new ResourceLocation(Reference.MOD_ID, name), "inventory"));
-	}
-	
-	private static void registerIsolatedModels(Item item, ResourceLocation... resourceLocations)
-	{
-		ModelLoader.registerItemVariants(item, resourceLocations);
-	}
-	
-	public static ModelBiped getArmorModel(ItemStack stack, EntityEquipmentSlot slot, EntityLivingBase entity)
-	{
-		if (shouldRenderEmptymodel(stack))
-			return armorModelEmpty;
-		
-		if (CustomNPCsReferences.isLoaded && CustomNPCsModels.isCustomNPC(entity))
-			return slot == EntityEquipmentSlot.LEGS ? armorModelLeggingsCNPC : armorModelCNPC;
-		
-		return (!MorePlayerModelsReference.isLoaded || !(entity instanceof EntityPlayer) ?
-				(slot == EntityEquipmentSlot.LEGS ? armorModelLeggings : armorModel) :
-				(slot == EntityEquipmentSlot.LEGS ? armorModelLeggingsMPM : armorModelMPM));
-	}
-	
-	public static String getArmorTexture(ItemStack stack, ArmorMaterial material)
-	{
-		return shouldRenderEmptymodel(stack) ? null : (material == ArmorMaterial.DIAMOND ? ARMOR_TEXTURE_PATH_DIANOND : ARMOR_TEXTURE_PATH_IRON);
-	}
-	
-	private static boolean shouldRenderEmptymodel(ItemStack stack)
-	{
-		return Configs.armorModelRenderMode == ArmorModelRenderMode.NEVER || (Configs.armorModelRenderMode == ArmorModelRenderMode.IF_EMPTY
-				&& ItemStackHelper.isChiseledArmorNotEmpty(stack));
-	}
-	
-	public static enum ArmorModelRenderMode
-	{
-		IF_EMPTY, NEVER, ALWAYS;
-	}
-	
 }

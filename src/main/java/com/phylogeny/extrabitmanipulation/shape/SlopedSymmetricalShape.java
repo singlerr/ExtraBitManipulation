@@ -1,14 +1,15 @@
 package com.phylogeny.extrabitmanipulation.shape;
 
-public abstract class SlopedSymmetricalShape extends SymmetricalShape
-{
+/**
+ * SlopedSymmetricalShape - Fabric 1.20.4 포팅 (Mojang Official Mappings)
+ */
+public abstract class SlopedSymmetricalShape extends SymmetricalShape {
 	protected float height, semiDiameterInset2;
 	private float insetMin, insetMax, insetMin2, insetMax2;
-	
+
 	@Override
 	public void init(float centerX, float centerY, float centerZ, float radius, int direction,
-			boolean sculptHollowShape, float wallThickness, boolean openEnds)
-	{
+			boolean sculptHollowShape, float wallThickness, boolean openEnds) {
 		super.init(centerX, centerY, centerZ, radius, direction, sculptHollowShape, wallThickness, openEnds);
 		float r = semiDiameter;
 		height = r * 2;
@@ -18,10 +19,9 @@ public abstract class SlopedSymmetricalShape extends SymmetricalShape
 		insetMax2 = this.centerY + semiDiameterInset2;
 		insetMin2 = this.centerY - semiDiameterInset2;
 	}
-	
-	protected boolean isPointOffLine(float val)
-	{
-		return inverted ? (!openEnds && val > insetMax) || val < insetMin2 : (!openEnds && val < insetMin) || val > insetMax2;
+
+	protected boolean isPointOffLine(float val) {
+		return inverted ? (!openEnds && val > insetMax) || val < insetMin2
+				: (!openEnds && val < insetMin) || val > insetMax2;
 	}
-	
 }

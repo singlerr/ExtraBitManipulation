@@ -1,101 +1,115 @@
 package com.phylogeny.extrabitmanipulation.armor;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import mod.chiselsandbits.api.ItemType;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 
-public class ArmorItem
-{
-	private List<GlOperation> glOperations = new ArrayList<GlOperation>();
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * ArmorItem - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * Chiseled Armor 아이템 데이터
+ */
+public class ArmorItem {
+
+	private List<GlOperation> glOperations = new ArrayList<>();
 	private ItemStack stack;
-	
-	public ArmorItem()
-	{
+
+	public ArmorItem() {
 		stack = ItemStack.EMPTY;
 	}
-	
-	public ArmorItem(ItemStack stack)
-	{
+
+	public ArmorItem(ItemStack stack) {
 		this.stack = stack;
 	}
-	
-	public ArmorItem(NBTTagCompound nbt)
-	{
+
+	public ArmorItem(CompoundTag nbt) {
 		stack = ItemStackHelper.loadStackFromNBT(nbt, NBTKeys.ARMOR_ITEM);
 		GlOperation.loadListFromNBT(nbt, NBTKeys.ARMOR_GL_OPERATIONS, glOperations);
 	}
-	
-	public void addGlOperation(GlOperation glOperation)
-	{
+
+	public void addGlOperation(GlOperation glOperation) {
 		glOperations.add(glOperation);
 	}
-	
-	public void addGlOperation(int index, GlOperation glOperation)
-	{
+
+	public void addGlOperation(int index, GlOperation glOperation) {
 		glOperations.add(index, glOperation);
 	}
-	
-	public void removeGlOperation(int index)
-	{
-		glOperations.remove(index);
+
+	public void removeGlOperation(int index) {
+		if (index >= 0 && index < glOperations.size()) {
+			glOperations.remove(index);
+		}
 	}
-	
-	public List<GlOperation> getGlOperations()
-	{
-		List<GlOperation> glOperations = new ArrayList<GlOperation>();
-		glOperations.addAll(this.glOperations);
-		return glOperations;
+
+	public List<GlOperation> getGlOperations() {
+		return new ArrayList<>(glOperations);
 	}
-	
-	public void render(EntityLivingBase entity, float scale, boolean isRightLegOrFoot)
-	{
+
+	/**
+	 * 갑옷 렌더링
+	 */
+	@Environment(EnvType.CLIENT)
+	public void render(PoseStack poseStack, MultiBufferSource bufferSource,
+			LivingEntity entity, int packedLight, float scale, boolean isRightLegOrFoot) {
+		if (stack.isEmpty())
+			return;
+
 		float scale2 = 32 * scale + Configs.armorZFightingBufferScale;
-		if (isRightLegOrFoot)
+		if (isRightLegOrFoot) {
 			scale2 += Configs.armorZFightingBufferScaleRightLegOrFoot;
-		
-		GlStateManager.scale(scale2, scale2, scale2);
-		if (ChiselsAndBitsAPIAccess.apiInstance.getItemType(stack) != ItemType.CHISLED_BLOCK)
-			GlStateManager.scale(0.5F, 0.5F, 0.5F);
-		
-		Minecraft.getMinecraft().getItemRenderer().renderItem(entity, stack, TransformType.NONE);
+		}
+
+		poseStack.pushPose();
+		poseStack.scale(scale2, scale2, scale2);
+
+		// ChiselsAndBits 블록이 아닌 경우 추가 스케일링
+		// TODO: ChiselsAndBits API 연동
+
+		Minecraft.getInstance().getItemRenderer().renderStatic(
+				stack, ItemDisplayContext.NONE, packedLight,
+				net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+				poseStack, bufferSource, entity.level(), 0);
+
+		poseStack.popPose();
 	}
-	
-	public void executeGlOperations()
-	{
-		GlOperation.executeList(glOperations);
+
+	/**
+	 * GL Operations 실행 (PoseStack 기반)
+	 */
+	@Environment(EnvType.CLIENT)
+	public void executeGlOperations(PoseStack poseStack) {
+		for (GlOperation op : glOperations) {
+			op.execute(poseStack);
+		}
 	}
-	
-	public boolean isEmpty()
-	{
+
+	public boolean isEmpty() {
 		return stack.isEmpty();
 	}
-	
-	public void saveToNBT(NBTTagCompound nbt)
-	{
+
+	public void saveToNBT(CompoundTag nbt) {
 		ItemStackHelper.saveStackToNBT(nbt, stack, NBTKeys.ARMOR_ITEM);
 		GlOperation.saveListToNBT(nbt, NBTKeys.ARMOR_GL_OPERATIONS, glOperations);
 	}
-	
-	public ItemStack getStack()
-	{
+
+	public ItemStack getStack() {
 		return stack;
 	}
-	
-	public void setStack(ItemStack stack)
-	{
+
+	public void setStack(ItemStack stack) {
 		this.stack = stack;
 	}
-	
 }

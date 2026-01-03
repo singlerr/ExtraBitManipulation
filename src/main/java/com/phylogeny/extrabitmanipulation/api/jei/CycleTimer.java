@@ -1,56 +1,36 @@
 package com.phylogeny.extrabitmanipulation.api.jei;
 
-import java.util.List;
-
-import javax.annotation.Nullable;
-
-import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.util.Identifier;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 
 /**
- * This class is taken by permission from JEI.
- *
- * @author mezz
+ * CycleTimer - Fabric 1.20.4 포팅
+ * 
+ * JEI 레시피 표시용 사이클 타이머
  */
-public class CycleTimer
-{
-	/* the amount of time in ms to display one thing before cycling to the next one */
-	private static final int cycleTime = 1000;
-	private long startTime = 0;
-	private long drawTime = 0;
-	private long pausedDuration = 0;
-	
-	public CycleTimer(int offset)
-	{
-		long time = System.currentTimeMillis();
-		this.startTime = time - (offset * cycleTime);
-		this.drawTime = time;
+public class CycleTimer {
+
+	private final int cycleTime;
+	private long lastCycleTime;
+	private int currentIndex;
+
+	public CycleTimer(int cycleTimeMs) {
+		this.cycleTime = cycleTimeMs;
+		this.lastCycleTime = System.currentTimeMillis();
+		this.currentIndex = 0;
 	}
-	
-	@Nullable
-	public <T> T getCycledItem(List<T> list)
-	{
-		if (list.isEmpty())
-			return null;
-		
-		Long index = ((drawTime - startTime) / cycleTime) % list.size();
-		return list.get(index.intValue());
-	}
-	
-	public void onDraw()
-	{
-		if (!GuiScreen.isShiftKeyDown())
-		{
-			if (pausedDuration > 0)
-			{
-				startTime += pausedDuration;
-				pausedDuration = 0;
-			}
-			drawTime = System.currentTimeMillis();
+
+	public int getCycleIndex(int maxIndex) {
+		long currentTime = System.currentTimeMillis();
+		if (currentTime - lastCycleTime >= cycleTime) {
+			lastCycleTime = currentTime;
+			currentIndex = (currentIndex + 1) % maxIndex;
 		}
-		else
-		{
-			pausedDuration = System.currentTimeMillis() - drawTime;
-		}
+		return currentIndex;
 	}
-	
+
+	public void reset() {
+		currentIndex = 0;
+		lastCycleTime = System.currentTimeMillis();
+	}
 }

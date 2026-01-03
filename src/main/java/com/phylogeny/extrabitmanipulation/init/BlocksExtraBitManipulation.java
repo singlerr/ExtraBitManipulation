@@ -1,24 +1,24 @@
 package com.phylogeny.extrabitmanipulation.init;
 
-import net.minecraft.block.Block;
-import net.minecraftforge.event.RegistryEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.block.BlockBodyPartTemplate;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 
-public class BlocksExtraBitManipulation
-{
-	public static Block bodyPartTemplate;
-	
-	public static void blocksInit()
-	{
-		bodyPartTemplate = new BlockBodyPartTemplate("bodypart_template");
+/**
+ * BlocksExtraBitManipulation - Fabric 1.20.4 (Mojang Official Mappings)
+ */
+public class BlocksExtraBitManipulation {
+	public static Block BODY_PART_TEMPLATE;
+
+	public static void register() {
+		BODY_PART_TEMPLATE = register("bodypart_template", new BlockBodyPartTemplate());
 	}
-	
-	@SubscribeEvent
-	public void registerBlocks(RegistryEvent.Register<Block> event)
-	{
-		event.getRegistry().register(bodyPartTemplate);
+
+	private static Block register(String name, Block block) {
+		return Registry.register(BuiltInRegistries.BLOCK, new ResourceLocation(ExtraBitManipulation.MOD_ID, name),
+				block);
 	}
-	
 }

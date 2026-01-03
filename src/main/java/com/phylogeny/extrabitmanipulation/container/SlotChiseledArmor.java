@@ -1,35 +1,54 @@
 package com.phylogeny.extrabitmanipulation.container;
 
-import com.phylogeny.extrabitmanipulation.armor.capability.IChiseledArmorSlotsHandler;
+import com.phylogeny.extrabitmanipulation.component.ChiseledArmorComponent;
+import net.minecraft.world.Container;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
-import net.minecraftforge.items.SlotItemHandler;
+/**
+ * SlotChiseledArmor - Fabric 1.20.4 (Mojang Official Mappings)
+ * 
+ * Chiseled Armor 전용 슬롯
+ */
+public class SlotChiseledArmor extends Slot {
 
-public class SlotChiseledArmor extends SlotItemHandler
-{
-	private final int index;
+	private final int slotIndex;
+	private final ChiseledArmorComponent armorComponent;
 	private boolean disabled;
-	
-	public SlotChiseledArmor(IChiseledArmorSlotsHandler itemHandler, int index, int xPosition, int yPosition)
-	{
-		super(itemHandler, index, xPosition, yPosition);
-		this.index = index;
+
+	public SlotChiseledArmor(Container container, ChiseledArmorComponent armorComponent, int index, int x, int y) {
+		super(container, index, x, y);
+		this.slotIndex = index;
+		this.armorComponent = armorComponent;
 	}
-	
-	public void setDisabled(boolean disabled)
-	{
+
+	public void setDisabled(boolean disabled) {
 		this.disabled = disabled;
 	}
-	
-	@Override
-	public boolean getHasStack()
-	{
-		return disabled ? false : super.getHasStack();
+
+	public boolean isDisabled() {
+		return disabled;
 	}
-	
+
 	@Override
-	public void onSlotChanged()
-	{
-		((IChiseledArmorSlotsHandler) getItemHandler()).markSlotDirty(index);
+	public boolean hasItem() {
+		return disabled ? false : super.hasItem();
 	}
-	
+
+	@Override
+	public void setChanged() {
+		super.setChanged();
+		if (armorComponent != null) {
+			armorComponent.markSlotDirty(slotIndex);
+		}
+	}
+
+	@Override
+	public boolean mayPlace(ItemStack stack) {
+		if (disabled) {
+			return false;
+		}
+		// Chiseled Armor 아이템만 허용
+		return super.mayPlace(stack);
+	}
 }
