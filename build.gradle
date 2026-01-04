@@ -10,6 +10,10 @@ base {
 	archivesName = project.archives_base_name
 }
 
+loom {
+	accessWidenerPath = file("src/main/resources/extrabitmanipulation.accesswidener")
+}
+
 repositories {
 	maven { url 'https://maven.shedaniel.me/' }        // REI
 	maven { url 'https://maven.terraformersmc.com/releases/' }  // EMI (선택)

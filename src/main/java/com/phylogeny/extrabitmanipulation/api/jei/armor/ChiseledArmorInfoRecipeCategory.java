@@ -4,7 +4,9 @@ import java.util.List;
 import com.phylogeny.extrabitmanipulation.api.jei.InfoRecipeCategoryBase;
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.init.BlocksExtraBitManipulation;
+import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
+import mezz.jei.api.recipe.IFocusGroup;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.resources.ResourceLocation;
 
@@ -22,5 +24,10 @@ public class ChiseledArmorInfoRecipeCategory extends InfoRecipeCategoryBase<Chis
 
 	public ChiseledArmorInfoRecipeCategory(IGuiHelper guiHelper, List<ItemStack> armorStacks) {
 		this(guiHelper);
+	}
+
+	@Override
+	public void setRecipe(IRecipeLayoutBuilder builder, ChiseledArmorInfoRecipe recipe, IFocusGroup focuses) {
+		// Info recipes don't have actual ingredients, just display information
 	}
 }

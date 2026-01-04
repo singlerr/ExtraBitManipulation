@@ -1,39 +1,40 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiListExtended;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.network.chat.Component;
 
-public abstract class GuiListEntryChiseledArmor<E> implements GuiListExtended.IGuiListEntry
-{
-	protected final Minecraft mc;
+public abstract class GuiListEntryChiseledArmor<E> extends ObjectSelectionList.Entry<GuiListEntryChiseledArmor<E>> {
+	protected final Minecraft minecraft;
 	protected final GuiListChiseledArmor<E> listChiseledArmor;
 	protected E entryObject;
-	
-	public GuiListEntryChiseledArmor(GuiListChiseledArmor<E> listChiseledArmor, E entryObject)
-	{
+
+	public GuiListEntryChiseledArmor(GuiListChiseledArmor<E> listChiseledArmor, E entryObject) {
 		this.listChiseledArmor = listChiseledArmor;
-		mc = listChiseledArmor.getParentGui().mc;
+		minecraft = Minecraft.getInstance();
 		this.entryObject = entryObject;
 	}
-	
+
 	@SuppressWarnings("unused")
-	public void updateScreen(boolean isSelected) {}
-	
+	public void updateScreen(boolean isSelected) {
+	}
+
 	@SuppressWarnings("unused")
-	public void keyTyped(char typedChar, int keyCode) {}
-	
+	public void keyTyped(int keyCode, int scanCode) {
+	}
+
 	@Override
-	public boolean mousePressed(int slotIndex, int mouseX, int mouseY, int mouseEvent, int relativeX, int relativeY)
-	{
-		listChiseledArmor.selectListEntry(slotIndex);
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		int index = listChiseledArmor.children().indexOf(this);
+		if (index >= 0) {
+			listChiseledArmor.selectListEntry(index);
+		}
 		return false;
 	}
-	
+
 	@Override
-	public void mouseReleased(int slotIndex, int x, int y, int mouseEvent, int relativeX, int relativeY) {}
-	
-	@Override
-	public void updatePosition(int entryID, int insideLeft, int yPos, float partialTicks) {}
-	
+	public Component getNarration() {
+		return Component.literal(entryObject != null ? entryObject.toString() : "Entry");
+	}
 }

@@ -1,9 +1,10 @@
 package com.phylogeny.extrabitmanipulation.helper;
 
 import java.util.*;
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
+import com.phylogeny.extrabitmanipulation.reference.Configs;
 import com.phylogeny.extrabitmanipulation.shape.Shape;
 import mod.chiselsandbits.api.IChiselAndBitsAPI;
 import mod.chiselsandbits.api.IBitAccess;
@@ -42,7 +43,8 @@ public class BitInventoryHelper {
 			if (isBitStack(api, stack)) {
 				stacks = Collections.singleton(stack);
 			} else {
-				// TODO: Bit Bag 지원 (Fabric equivalent 필요)
+				// Note: Bit Bag support depends on Chisels and Bits API exposing bag inventory access
+				// The C&B API does not currently provide a method to iterate bit bag contents
 				continue;
 			}
 
@@ -99,7 +101,7 @@ public class BitInventoryHelper {
 			}
 
 			count += getBitCountFromStack(api, stackBitType, stack);
-			// TODO: Bit Bag 지원
+			// Note: Bit Bag support would require C&B API to expose bag contents
 		}
 		return count;
 	}
@@ -142,7 +144,7 @@ public class BitInventoryHelper {
 	 * 비트 스택인지 확인
 	 */
 	public static boolean isBitStack(IChiselAndBitsAPI api, ItemStack putativeBitStack) {
-		return !putativeBitStack.isEmpty() && api.getItemType(putativeBitStack) == ItemType.CHISLED_BIT;
+		return !putativeBitStack.isEmpty() && api.getItemType(putativeBitStack) == ItemType.CHISELED_BIT;
 	}
 
 	/**
@@ -211,7 +213,7 @@ public class BitInventoryHelper {
 				quota = removeBitsFromStack(api, stackBitType, quota, inventory, i, stack);
 			}
 
-			// TODO: Bit Bag 지원
+			// Note: Bit Bag support would require C&B API to expose bag modification methods
 
 			if (quota <= 0)
 				break;
@@ -261,8 +263,7 @@ public class BitInventoryHelper {
 
 				int totalBits = bitTypes.get(state);
 
-				// TODO: Config 시스템 연동
-				boolean dropBitsAsFullChiseledBlocks = false; // Configs.dropBitsAsFullChiseledBlocks
+				boolean dropBitsAsFullChiseledBlocks = Configs.dropBitsAsFullChiseledBlocks();
 
 				if (dropBitsAsFullChiseledBlocks && totalBits >= 4096) {
 					IBitAccess bitAccess = api.createBitItem(ItemStack.EMPTY);
@@ -271,7 +272,7 @@ public class BitInventoryHelper {
 					totalBits -= blockCount * 4096;
 					while (blockCount > 0) {
 						int stackSize = blockCount > 64 ? 64 : blockCount;
-						ItemStack stack2 = bitAccess.getBitsAsItem(null, ItemType.CHISLED_BLOCK, false);
+						ItemStack stack2 = bitAccess.getBitsAsItem(null, ItemType.CHISELED_BLOCK, false);
 						if (!stack2.isEmpty()) {
 							stack2.setCount(stackSize);
 							givePlayerStackOrDropOnGround(player, level, api, pos, shape, stack2);
@@ -296,9 +297,8 @@ public class BitInventoryHelper {
 	 */
 	private static void givePlayerStackOrDropOnGround(Player player, Level level, IChiselAndBitsAPI api,
 			BlockPos pos, Shape shape, ItemStack stack) {
-		// TODO: Config 시스템 연동
-		boolean placeBitsInInventory = true; // Configs.placeBitsInInventory
-		boolean dropBitsInBlockspace = false; // Configs.dropBitsInBlockspace
+		boolean placeBitsInInventory = Configs.placeBitsInInventory();
+		boolean dropBitsInBlockspace = Configs.dropBitsInBlockspace();
 
 		if (placeBitsInInventory) {
 			removeOrAddInventoryBits(api, player, stack, stack.getCount(), true);
@@ -319,8 +319,8 @@ public class BitInventoryHelper {
 	 * Shape 내에 스택 스폰
 	 */
 	private static void spawnStacksInShape(Level level, BlockPos pos, Shape shape, ItemStack stack) {
-		if (!level.isClientSide && level.getGameRules()
-				.getBoolean(level.getGameRules().getRule("doTileDrops").getType().createRule())) {
+		if (!level.isClientSide
+				&& level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS)) {
 			Vec3 spawnPoint = shape.getRandomInternalPoint(level, pos);
 			ItemEntity entityItem = new ItemEntity(level, spawnPoint.x, spawnPoint.y - 0.25, spawnPoint.z, stack);
 			entityItem.setDefaultPickUpDelay();

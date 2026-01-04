@@ -1,52 +1,51 @@
 package com.phylogeny.extrabitmanipulation.client.render;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
-import net.minecraft.client.renderer.entity.Render;
-import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.util.ResourceLocation;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.math.Axis;
 
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemDisplayContext;
+
 import com.phylogeny.extrabitmanipulation.entity.EntityBit;
 
-public class RenderEntityBit extends Render<EntityBit>
-{
-	
-	public RenderEntityBit(RenderManager renderManager)
-	{
-		super(renderManager);
+public class RenderEntityBit extends EntityRenderer<EntityBit> {
+
+	private final ItemRenderer itemRenderer;
+
+	public RenderEntityBit(EntityRendererProvider.Context context) {
+		super(context);
+		this.itemRenderer = Minecraft.getInstance().getItemRenderer();
 	}
-	
+
 	@Override
-	public void doRender(EntityBit entity, double x, double y, double z, float entityYaw, float partialTicks)
-	{
-		if (entity.getBitStack() != null)
-		{
-			if (renderOutlines)
-			{
-				GlStateManager.enableColorMaterial();
-				GlStateManager.enableOutlineMode(getTeamColor(entity));
-			}
-			GlStateManager.pushMatrix();
-			GlStateManager.translate((float)x, (float)y, (float)z);
-			ClientHelper.getRenderItem().renderItem(entity.getBitStack(), TransformType.GROUND);
-			GlStateManager.popMatrix();
-			if (renderOutlines)
-			{
-				GlStateManager.disableOutlineMode();
-				GlStateManager.disableColorMaterial();
-			}
+	public void render(EntityBit entity, float entityYaw, float partialTicks, PoseStack poseStack,
+			MultiBufferSource bufferSource, int packedLight) {
+		if (entity.getBitStack() != null && !entity.getBitStack().isEmpty()) {
+			poseStack.pushPose();
+			// No special outline mode in modern MC - handled differently if needed
+			poseStack.translate(0, 0.25, 0);
+			poseStack.mulPose(Axis.YP.rotationDegrees(entityYaw));
+
+			itemRenderer.renderStatic(entity.getBitStack(), ItemDisplayContext.GROUND, packedLight,
+					OverlayTexture.NO_OVERLAY, poseStack, bufferSource, entity.level(), entity.getId());
+
+			poseStack.popPose();
 		}
-		super.doRender(entity, x, y, z, entityYaw, partialTicks);
+		super.render(entity, entityYaw, partialTicks, poseStack, bufferSource, packedLight);
 	}
-	
+
 	@Override
 	@Nullable
-	protected ResourceLocation getEntityTexture(EntityBit entity)
-	{
+	public ResourceLocation getTextureLocation(EntityBit entity) {
 		return null;
 	}
-	
 }

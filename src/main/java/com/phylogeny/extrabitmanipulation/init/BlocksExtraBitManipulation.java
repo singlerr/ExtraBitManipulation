@@ -12,9 +12,13 @@ import net.minecraft.resources.ResourceLocation;
  */
 public class BlocksExtraBitManipulation {
 	public static Block BODY_PART_TEMPLATE;
+	
+	// Alias for backward compatibility with legacy code
+	public static Block bodyPartTemplate;
 
 	public static void register() {
 		BODY_PART_TEMPLATE = register("bodypart_template", new BlockBodyPartTemplate());
+		bodyPartTemplate = BODY_PART_TEMPLATE;
 	}
 
 	private static Block register(String name, Block block) {

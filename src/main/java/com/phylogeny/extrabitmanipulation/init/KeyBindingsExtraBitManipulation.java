@@ -2,7 +2,10 @@ package com.phylogeny.extrabitmanipulation.init;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
+import mod.chiselsandbits.api.IChiselAndBitsAPI;
+import mod.chiselsandbits.api.ItemType;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -28,6 +31,11 @@ public class KeyBindingsExtraBitManipulation {
 	public static KeyMapping OPEN_CHISELED_ARMOR_GUI;
 	public static KeyMapping OPEN_CHISELED_ARMOR_SLOTS_GUI;
 	public static KeyMapping OPEN_BIT_MAPPING_GUI;
+	
+	// Modifier key placeholders (not actually registered, just for getColoredKeyBindText)
+	public static KeyMapping SHIFT;
+	public static KeyMapping CONTROL;
+	public static KeyMapping ALT;
 
 	public static void register() {
 		ExtraBitManipulation.LOGGER.info("Registering key bindings");
@@ -38,6 +46,11 @@ public class KeyBindingsExtraBitManipulation {
 		OPEN_CHISELED_ARMOR_GUI = registerKeyBinding("chiseledarmor", GLFW.GLFW_KEY_G);
 		OPEN_CHISELED_ARMOR_SLOTS_GUI = registerKeyBinding("chiseledarmor_slots", GLFW.GLFW_KEY_H);
 		OPEN_BIT_MAPPING_GUI = registerKeyBinding("bitmapping", GLFW.GLFW_KEY_R);
+		
+		// Modifier keys (for tooltip display only)
+		SHIFT = createModifierKeyMapping("shift", GLFW.GLFW_KEY_LEFT_SHIFT);
+		CONTROL = createModifierKeyMapping("control", GLFW.GLFW_KEY_LEFT_CONTROL);
+		ALT = createModifierKeyMapping("alt", GLFW.GLFW_KEY_LEFT_ALT);
 
 		ExtraBitManipulation.LOGGER.info("Key bindings registered");
 	}
@@ -49,6 +62,15 @@ public class KeyBindingsExtraBitManipulation {
 				defaultKey,
 				CATEGORY);
 		return KeyBindingHelper.registerKeyBinding(keyMapping);
+	}
+	
+	private static KeyMapping createModifierKeyMapping(String name, int key) {
+		// Create but don't register - just for display purposes
+		return new KeyMapping(
+				"key." + ExtraBitManipulation.MOD_ID + "." + name,
+				InputConstants.Type.KEYSYM,
+				key,
+				CATEGORY);
 	}
 
 	// 키 상태 확인 헬퍼 메서드들
@@ -118,8 +140,21 @@ public class KeyBindingsExtraBitManipulation {
 	}
 
 	public static boolean shouldThrowBitBeActive() {
-		// ChiselsAndBits API로 확인 필요
-		return false; // TODO: API 연동 후 구현
+		ItemStack stack = getHeldItemMainhandSafe();
+		if (stack.isEmpty()) {
+			return false;
+		}
+		
+		IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.apiInstance;
+		if (api == null) {
+			return false;
+		}
+		
+		try {
+			return api.getItemType(stack) == ItemType.CHISELED_BIT;
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	public static boolean shouldOpenBitMappingBeActive() {

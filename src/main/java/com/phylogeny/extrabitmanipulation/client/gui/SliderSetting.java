@@ -2,10 +2,10 @@ package com.phylogeny.extrabitmanipulation.client.gui;
 
 import java.util.List;
 
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraftforge.fml.client.config.GuiButtonExt;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
 
 import com.phylogeny.extrabitmanipulation.client.ClientHelper;
 import com.phylogeny.extrabitmanipulation.client.gui.GuiBitToolSettingsMenu.GuiSliderSetting;
@@ -13,120 +13,111 @@ import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
 
-public abstract class SliderSetting
-{
+public abstract class SliderSetting {
 	private GuiSliderSetting slider;
-	private GuiButton plus, minus;
-	
-	public SliderSetting() {}
-	
-	public int getMaxValue()
-	{
+	private Button plus, minus;
+	private int sliderX, sliderY;
+
+	public SliderSetting() {
+	}
+
+	public int getMaxValue() {
 		return 0;
 	}
-	
-	public GuiSliderSetting getSlider()
-	{
+
+	public GuiSliderSetting getSlider() {
 		return slider;
 	}
-	
-	public void createElements(GuiSliderSetting slider)
-	{
+
+	public void createElements(GuiSliderSetting slider, int x, int y) {
 		this.slider = slider;
-		plus = createIncrementButton(slider, -1, "+");
-		minus = createIncrementButton(slider, 1, "-");
+		this.sliderX = x;
+		this.sliderY = y;
+
+		plus = Button.builder(Component.literal("+"), button -> increment(button))
+				.bounds(x + 110, y, 12, 12)
+				.build();
+
+		minus = Button.builder(Component.literal("-"), button -> increment(button))
+				.bounds(x - 14, y, 12, 12)
+				.build();
 	}
-	
-	private GuiButton createIncrementButton(GuiSliderSetting slider, int offsetX, String text)
-	{
-		return new GuiButtonExt(slider.id * 100, slider.x - (offsetX > 0 ? slider.height : -slider.width)
-				+ offsetX, slider.y, slider.height, slider.height, text);
+
+	public void createElements(GuiSliderSetting slider) {
+		createElements(slider, 0, 0);
 	}
-	
-	public void addAllElements(List<GuiButton> buttonList)
-	{
-		buttonList.add(slider);
-		buttonList.add(plus);
-		buttonList.add(minus);
+
+	public void addAllElements(List<Button> buttonList) {
+		if (plus != null)
+			buttonList.add(plus);
+		if (minus != null)
+			buttonList.add(minus);
 	}
-	
-	public void increment(GuiButton button)
-	{
+
+	public void increment(Button button) {
 		boolean add = button == plus;
 		if (!add && button != minus)
 			return;
-		
+
 		int value = getValue();
-		if (add ? value < getMaxValue() : value > 0)
-		{
+		if (add ? value < getMaxValue() : value > 0) {
 			slider.setValue(value + (add ? 1 : -1));
 			slider.updateSlider();
 		}
 	}
-	
-	protected int getValue()
-	{
+
+	protected int getValue() {
 		return 0;
 	}
-	
-	protected abstract void setValue(EntityPlayer player, int value);
-	
-	public void setValueIfDiffrent()
-	{
+
+	protected abstract void setValue(Player player, int value);
+
+	public void setValueIfDiffrent() {
 		int value = slider.getValueInt();
 		if (value != getValue())
 			setValue(ClientHelper.getPlayer(), value);
 	}
-	
-	protected NBTTagCompound getHeldStackNBT()
-	{
+
+	protected CompoundTag getHeldStackNBT() {
 		return ItemStackHelper.getNBTOrNew(ClientHelper.getHeldItemMainhand());
 	}
-	
-	public static class SemiDiameter extends SliderSetting
-	{
-		
+
+	public static class SemiDiameter extends SliderSetting {
+
 		@Override
-		public int getMaxValue()
-		{
+		public int getMaxValue() {
 			return Configs.maxSemiDiameter;
 		}
-		
+
 		@Override
-		protected int getValue()
-		{
+		protected int getValue() {
 			return BitToolSettingsHelper.getSemiDiameter(getHeldStackNBT());
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
-		{
-			BitToolSettingsHelper.setSemiDiameter(player, player.getHeldItemMainhand(), value, Configs.sculptSemiDiameter);
+		protected void setValue(Player player, int value) {
+			BitToolSettingsHelper.setSemiDiameter(player, player.getMainHandItem(), value);
 		}
-		
+
 	}
-	
-	public static class WallThickness extends SliderSetting
-	{
-		
+
+	public static class WallThickness extends SliderSetting {
+
 		@Override
-		public int getMaxValue()
-		{
+		public int getMaxValue() {
 			return Configs.maxWallThickness;
 		}
-		
+
 		@Override
-		protected int getValue()
-		{
+		protected int getValue() {
 			return BitToolSettingsHelper.getWallThickness(getHeldStackNBT());
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
-		{
-			BitToolSettingsHelper.setWallThickness(player, player.getHeldItemMainhand(), value, Configs.sculptWallThickness);
+		protected void setValue(Player player, int value) {
+			BitToolSettingsHelper.setWallThickness(player, player.getMainHandItem(), value);
 		}
-		
+
 	}
-	
+
 }

@@ -1,51 +1,44 @@
 package com.phylogeny.extrabitmanipulation.api;
 
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
-// TODO: ChiselsAndBits Fabric API가 준비되면 실제 import로 교체
-// import mod.chiselsandbits.api.IChiselAndBitsAPI;
 
 /**
  * ChiselsAndBits API 접근 클래스
  * 
  * Forge 버전에서는 @ChiselsAndBitsAddon 어노테이션을 사용했지만,
- * Fabric 버전에서는 다른 방식으로 API를 획득할 수 있습니다.
- * 
- * 현재는 ChiselsAndBits Fabric 버전의 API 구조 확인이 필요합니다.
+ * Fabric 버전에서는 다른 방식으로 API를 획득합니다.
+ */
+import mod.chiselsandbits.api.IChiselAndBitsAPI;
+import mod.chiselsandbits.api.ChiselsAndBitsAddon;
+
+/**
+ * ChiselsAndBits API 접근 클래스
  */
 public class ChiselsAndBitsAPIAccess {
-	// TODO: 실제 API 인스턴스 타입으로 교체
-	private static Object apiInstance;
+	public static IChiselAndBitsAPI apiInstance;
 
-	/**
-	 * API 초기화
-	 * ModInitializer에서 호출됩니다.
-	 */
 	public static void initialize() {
-		ExtraBitManipulation.LOGGER.info("Initializing ChiselsAndBits API access");
-
-		// TODO: Fabric 방식으로 API 획득
-		// 옵션 1: Entrypoint를 통한 초기화
-		// 옵션 2: 직접 API 클래스 참조
-		// 옵션 3: 이벤트/콜백을 통한 초기화
-
-		// 현재 placeholder
-		apiInstance = null;
+		// API initialization logic (Fabric)
+		// Usually done via entrypoint or event, but for now we expect it to be injected
+		// or retrieved
+		// Placeholder: ModComponents might provide it or it's a service
 	}
 
-	/**
-	 * API 인스턴스 가져오기
-	 * 
-	 * @return API 인스턴스 또는 null (아직 초기화되지 않았거나 ChiselsAndBits가 없는 경우)
-	 */
-	public static Object getApi() {
+	// Called by C&B via entrypoint if we were an addon, but in Fabric we might
+	// check API
+	public static void setApi(IChiselAndBitsAPI api) {
+		apiInstance = api;
+	}
+
+	public static IChiselAndBitsAPI getApiInstance() {
 		return apiInstance;
 	}
 
-	/**
-	 * API가 사용 가능한지 확인
-	 * 
-	 * @return API 사용 가능 여부
-	 */
+	// Alias for getApiInstance to match some usages if any
+	public static IChiselAndBitsAPI getApi() {
+		return apiInstance;
+	}
+
 	public static boolean isApiAvailable() {
 		return apiInstance != null;
 	}

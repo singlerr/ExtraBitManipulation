@@ -1,10 +1,12 @@
 package com.phylogeny.extrabitmanipulation.component;
 
+import com.phylogeny.extrabitmanipulation.armor.ModelPartConcealer;
 import dev.onyxstudios.cca.api.v3.component.Component;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.Container;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Cardinal Component for chiseled armor slots
@@ -13,62 +15,53 @@ import net.minecraft.nbt.CompoundTag;
  */
 public interface ChiseledArmorComponent extends Component {
 
-    /**
-     * 모든 슬롯을 플레이어와 동기화
-     */
-    void syncAllSlots(Player player);
+    // ========== 상수 ==========
+    int COUNT_TYPES = 4; // helmet, chestplate, leggings, boots
 
-    /**
-     * 모든 슬롯을 dirty로 표시
-     */
-    void markAllSlotsDirty();
-
-    /**
-     * 특정 슬롯을 dirty로 표시
-     */
-    void markSlotDirty(int index);
-
-    /**
-     * 슬롯 내용 변경 시 호출
-     */
-    void onContentsChanged(int slot);
-
-    /**
-     * 갑옷 착용 여부
-     */
-    boolean hasArmor();
-
-    /**
-     * 특정 세트의 갑옷 착용 여부
-     */
-    boolean hasArmorSet(int indexSet);
-
-    /**
-     * 특정 타입의 갑옷 착용 여부
-     */
-    boolean hasArmorType(int indexType);
-
-    /**
-     * 슬롯 개수 가져오기
-     */
+    // ========== 기본 슬롯 조작 ==========
     int getSlots();
 
-    /**
-     * 슬롯에서 아이템 가져오기
-     */
     ItemStack getStackInSlot(int slot);
 
-    /**
-     * 슬롯에 아이템 설정
-     */
     void setStackInSlot(int slot, ItemStack stack);
 
-    /**
-     * Container로 변환 (GUI용)
-     */
+    ItemStack insertItem(int slot, ItemStack stack, boolean simulate);
+
+    ItemStack extractItem(int slot, int amount, boolean simulate);
+
+    int getSlotLimit(int slot);
+
+    boolean isItemValid(int slot, ItemStack stack);
+
+    // ========== 상태 확인 ==========
+    boolean hasArmor();
+
+    boolean hasArmorSet(int indexSet);
+
+    boolean hasArmorType(int indexType);
+
+    // ========== 동기화 및 갱신 ==========
+    void syncAllSlots(Player player);
+
+    void markAllSlotsDirty();
+
+    void markSlotDirty(int index);
+
+    void onContentsChanged(int slot);
+
+    // ========== 기능 ==========
+    ModelPartConcealer getAndApplyModelPartConcealer(HumanoidModel<?> model);
+
     Container asContainer();
 
-    // Component 인터페이스 기본 메서드
+    // ========== Handler 호환성 ==========
+    /**
+     * IChiseledArmorSlotsHandler 인터페이스로 반환 (호환성)
+     * Component 자체가 핸들러 역할을 하므로 null 반환 또는 어댑터 사용
+     */
+    com.phylogeny.extrabitmanipulation.armor.capability.IChiseledArmorSlotsHandler getHandler();
+
+    // ========== Component 메서드 ==========
     @Override
     void readFromNbt(CompoundTag tag);
 

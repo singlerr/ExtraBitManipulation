@@ -117,6 +117,10 @@ public class ConfigHandlerExtraBitManipulation {
 		}
 	}
 
+	// Default values for bit mapping
+	public static final String[] STATE_TO_BIT_MAP_DEFAULT_VALUES = new String[0];
+	public static final String[] BLOCK_TO_BIT_MAP_DEFAULT_VALUES = new String[0];
+
 	// 헬퍼 메서드들 - 자주 사용되는 설정 값에 빠르게 접근
 	public static boolean getDropBitsAsFullChiseledBlocks() {
 		return COMMON.dropBitsAsFullChiseledBlocks.get();

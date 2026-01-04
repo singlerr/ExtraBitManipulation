@@ -1,30 +1,34 @@
 package com.phylogeny.extrabitmanipulation.screen;
 
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
-import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.screen.ScreenHandlerType;
-import net.minecraft.util.Identifier;
+import com.phylogeny.extrabitmanipulation.container.ContainerChiseledArmor;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
 
 /**
- * ScreenHandler 타입 등록
+ * Menu 타입 등록 - Fabric 1.20.4 (Mojang Official Mappings)
  */
 public class ModScreenHandlers {
 
-    // TODO: 실제 GUI가 필요한 경우 등록
-    // public static ScreenHandlerType<ChiseledArmorScreenHandler> CHISELED_ARMOR;
+    public static MenuType<BitMappingMenu> BIT_MAPPING;
+    public static MenuType<ContainerChiseledArmor> CHISELED_ARMOR_MENU;
 
     public static void register() {
         ExtraBitManipulation.LOGGER.info("Registering screen handlers");
 
-        // TODO: 스크린 핸들러 등록
-        // CHISELED_ARMOR = Registry.register(
-        // Registries.SCREEN_HANDLER,
-        // new Identifier(ExtraBitManipulation.MOD_ID, "chiseled_armor"),
-        // new ScreenHandlerType<>(ChiseledArmorScreenHandler::new)
-        // );
+        BIT_MAPPING = Registry.register(
+                BuiltInRegistries.MENU,
+                new ResourceLocation(ExtraBitManipulation.MOD_ID, "bit_mapping"),
+                new MenuType<>(BitMappingMenu::new, FeatureFlags.VANILLA_SET));
 
-        ExtraBitManipulation.LOGGER.info("Screen handlers registered (placeholder)");
+        CHISELED_ARMOR_MENU = Registry.register(
+                BuiltInRegistries.MENU,
+                new ResourceLocation(ExtraBitManipulation.MOD_ID, "chiseled_armor"),
+                new MenuType<>(ContainerChiseledArmor::new, FeatureFlags.VANILLA_SET));
+
+        ExtraBitManipulation.LOGGER.info("Screen handlers registered");
     }
 }

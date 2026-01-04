@@ -1,7 +1,6 @@
 package com.phylogeny.extrabitmanipulation.api.jei;
 
-import net.minecraft.util.Identifier;
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * CycleTimer - Fabric 1.20.4 포팅

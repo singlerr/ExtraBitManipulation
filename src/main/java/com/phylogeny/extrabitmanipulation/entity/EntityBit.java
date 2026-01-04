@@ -28,11 +28,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import com.phylogeny.extrabitmanipulation.reference.Reference;
 
 /**
  * EntityBit - Fabric 1.20.4 (Mojang Official Mappings)
@@ -40,6 +46,15 @@ import java.util.List;
  * 비트 투사체 엔티티
  */
 public class EntityBit extends Projectile {
+
+	public static final EntityType<EntityBit> TYPE = Registry.register(
+			BuiltInRegistries.ENTITY_TYPE,
+			new ResourceLocation(Reference.MOD_ID, "bit"),
+			EntityType.Builder.<EntityBit>of(EntityBit::new, net.minecraft.world.entity.MobCategory.MISC)
+					.sized(0.25F, 0.25F)
+					.clientTrackingRange(4)
+					.updateInterval(10)
+					.build("bit"));
 
 	private static final EntityDataAccessor<ItemStack> DATA_BIT_STACK = SynchedEntityData.defineId(EntityBit.class,
 			EntityDataSerializers.ITEM_STACK);
@@ -305,7 +320,17 @@ public class EntityBit extends Projectile {
 	 * 용암 비트인지 확인
 	 */
 	private boolean isLavaBit() {
-		// TODO: ChiselsAndBits API 연동
+		// ChiselsAndBits API를 통해 비트의 블록 상태 확인
+		if (ChiselsAndBitsAPIAccess.apiInstance != null && !bitStack.isEmpty()) {
+			try {
+				mod.chiselsandbits.api.IBitBrush brush = ChiselsAndBitsAPIAccess.apiInstance.createBrush(bitStack);
+				if (brush != null && brush.getState() != null) {
+					return brush.getState().is(Blocks.LAVA);
+				}
+			} catch (Exception e) {
+				// API 호출 실패 시 false 반환
+			}
+		}
 		return false;
 	}
 
@@ -314,8 +339,34 @@ public class EntityBit extends Projectile {
 	 */
 	public static boolean placeBit(Level level, ItemStack bitStack, BlockPos pos, Vec3 hitVec, Direction sideHit,
 			boolean simulate) {
-		// TODO: ChiselsAndBits API 연동하여 비트 배치
-		return false;
+		// ChiselsAndBits API를 통해 비트 배치
+		if (ChiselsAndBitsAPIAccess.apiInstance == null || bitStack.isEmpty()) {
+			return false;
+		}
+		try {
+			mod.chiselsandbits.api.IBitBrush brush = ChiselsAndBitsAPIAccess.apiInstance.createBrush(bitStack);
+			if (brush == null) {
+				return false;
+			}
+			// 비트 위치 계산
+			float hitX = (float) (hitVec.x - pos.getX());
+			float hitY = (float) (hitVec.y - pos.getY());
+			float hitZ = (float) (hitVec.z - pos.getZ());
+			mod.chiselsandbits.api.IBitLocation bitLoc = ChiselsAndBitsAPIAccess.apiInstance.getBitPos(hitX, hitY, hitZ, sideHit, pos, true);
+			if (bitLoc == null) {
+				return false;
+			}
+			if (simulate) {
+				return true;
+			}
+			// 실제 배치
+			mod.chiselsandbits.api.IBitAccess bitAccess = ChiselsAndBitsAPIAccess.apiInstance.getBitAccess(level, bitLoc.getBlockPos());
+			bitAccess.setBitAt(bitLoc.getBitX(), bitLoc.getBitY(), bitLoc.getBitZ(), brush);
+			bitAccess.commitChanges(true);
+			return true;
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	/**

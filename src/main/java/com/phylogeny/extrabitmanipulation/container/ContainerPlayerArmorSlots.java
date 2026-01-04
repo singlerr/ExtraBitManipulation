@@ -5,6 +5,7 @@ import com.phylogeny.extrabitmanipulation.component.ModComponents;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -57,7 +58,7 @@ public class ContainerPlayerArmorSlots extends AbstractContainerMenu {
 
 				@Override
 				public boolean mayPlace(ItemStack stack) {
-					return stack.canEquip(equipmentSlot, player);
+					return Mob.getEquipmentSlotForItem(stack) == equipmentSlot;
 				}
 			});
 		}
@@ -125,11 +126,14 @@ public class ContainerPlayerArmorSlots extends AbstractContainerMenu {
 	}
 
 	/**
-	 * 유효한 갑옷 아이템인지 확인
+	 * 유효한 갑옷 아이템인지 확인 - ChiseledArmor 아이템만 허용
 	 */
 	private boolean isValidArmorItem(ItemStack stack) {
-		// TODO: ChiseledArmor 아이템 확인
-		return !stack.isEmpty();
+		if (stack.isEmpty()) {
+			return false;
+		}
+		// ChiseledArmor 아이템인지 확인
+		return stack.getItem() instanceof com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
 	}
 
 	/**

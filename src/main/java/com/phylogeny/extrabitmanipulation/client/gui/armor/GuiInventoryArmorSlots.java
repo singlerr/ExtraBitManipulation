@@ -1,202 +1,190 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-import java.io.IOException;
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.inventory.GuiInventory;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.InventoryEffectRenderer;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.text.TextFormatting;
-import net.minecraftforge.fml.client.config.GuiButtonExt;
+import java.util.List;
+import java.util.stream.Collectors;
 
-import org.lwjgl.input.Keyboard;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
-import com.phylogeny.extrabitmanipulation.api.jei.JustEnoughItemsPlugin;
-import com.phylogeny.extrabitmanipulation.api.jei.armor.ChiseledArmorInfoRecipeCategory;
 import com.phylogeny.extrabitmanipulation.armor.capability.ChiseledArmorSlotsHandler;
 import com.phylogeny.extrabitmanipulation.armor.capability.IChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
 import com.phylogeny.extrabitmanipulation.client.GuiHelper;
 import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonHelp;
 import com.phylogeny.extrabitmanipulation.client.render.RenderState;
 import com.phylogeny.extrabitmanipulation.container.ContainerPlayerArmorSlots;
-import com.phylogeny.extrabitmanipulation.init.ReflectionExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
-import com.phylogeny.extrabitmanipulation.packet.PacketOpenInventoryGui;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
-import com.phylogeny.extrabitmanipulation.reference.JeiReferences;
 import com.phylogeny.extrabitmanipulation.reference.Reference;
 
-public class GuiInventoryArmorSlots extends InventoryEffectRenderer
-{
-	private static final ResourceLocation BACKGROUND = new ResourceLocation(Reference.MOD_ID, "textures/guis/inventory_chiseled_armor_slots.png");
-	private static final ResourceLocation IMAGE = new ResourceLocation(Reference.MOD_ID, "textures/jei/images/chiseled_helmet.png");
-	private static final int[] ICON_STACK_OFFSETS = new int[]{3, 1, 0, -3};
+public class GuiInventoryArmorSlots extends EffectRenderingInventoryScreen<ContainerPlayerArmorSlots> {
+	private static final ResourceLocation BACKGROUND = new ResourceLocation(Reference.MOD_ID,
+			"textures/guis/inventory_chiseled_armor_slots.png");
+	private static final ResourceLocation IMAGE = new ResourceLocation(Reference.MOD_ID,
+			"textures/jei/images/chiseled_helmet.png");
+	private static final int[] ICON_STACK_OFFSETS = new int[] { 3, 1, 0, -3 };
 	private float oldMouseX, oldMouseY;
 	private boolean helpMode;
 	private GuiButtonHelp buttonHelp;
-	private GuiButtonExt buttonJEI;
-	
-	public GuiInventoryArmorSlots(ContainerPlayerArmorSlots container)
-	{
-		super(container);
-		allowUserInput = true;
+	private Button buttonJEI;
+
+	public GuiInventoryArmorSlots(ContainerPlayerArmorSlots container, net.minecraft.world.entity.player.Inventory inv,
+			Component title) {
+		super(container, inv, title);
 		helpMode = false;
 	}
-	
-	public boolean isInHelpMode()
-	{
+
+	public boolean isInHelpMode() {
 		return helpMode;
 	}
-	
-	private void resetGuiLeft()
-	{
-		this.guiLeft = (this.width - this.xSize) / 2;
+
+	private void resetGuiLeft() {
+		this.leftPos = (this.width - this.imageWidth) / 2;
 	}
-	
+
 	@Override
-	public void updateScreen()
-	{
-		updateActivePotionEffects();
+	public void containerTick() {
+		super.containerTick();
 		resetGuiLeft();
 	}
-	
+
 	@Override
-	public void initGui()
-	{
-		buttonList.clear();
-		super.initGui();
+	protected void init() {
+		super.init();
 		resetGuiLeft();
-		buttonHelp = new GuiButtonHelp(100, buttonList, guiLeft + xSize / 2 + 10, guiTop + 10, "Show slot/button hover help text", "Exit help mode");
+		buttonHelp = new GuiButtonHelp(100, leftPos + imageWidth / 2 + 10, topPos + 10,
+				"Show slot/button hover help text", "Exit help mode");
 		buttonHelp.selected = helpMode;
-		buttonJEI = new GuiButtonExt(100, guiLeft + xSize / 2 - 7, guiTop - 27, 46, 26, "");
-		buttonJEI.visible = JeiReferences.isLoaded ? helpMode : false;
-		buttonList.add(buttonHelp);
-		buttonList.add(buttonJEI);
+		addRenderableWidget(buttonHelp);
+
+		// JEI button (only visible in help mode if JEI is loaded)
+		buttonJEI = Button.builder(Component.literal(""), btn -> {
+			// JEI integration: Open category
+			// JustEnoughItemsPlugin.openCategory(ChiseledArmorInfoRecipeCategory.UID);
+		}).bounds(leftPos + imageWidth / 2 - 7, topPos - 27, 46, 26).build();
+		buttonJEI.visible = false; // JEI integration needs separate handling
+		addRenderableWidget(buttonJEI);
 	}
-	
+
 	@Override
-	protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY)
-	{
-		if (!helpMode || !JeiReferences.isLoaded)
+	protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+		if (!helpMode)
 			return;
-		
-		int color = buttonJEI.isMouseOver() ? 16777120 : -1;
-		int centerX = xSize / 2;
-		fontRenderer.drawString("JEI", centerX + -3, -23, color);
-		fontRenderer.drawString("Info", centerX + -4, -13, color);
-		ClientHelper.bindTexture(IMAGE);
+
+		int color = buttonJEI.isHoveredOrFocused() ? 16777120 : -1;
+		int centerX = imageWidth / 2;
+		graphics.drawString(font, "JEI", centerX + -3, -23, color, false);
+		graphics.drawString(font, "Info", centerX + -4, -13, color, false);
+		RenderSystem.setShaderTexture(0, IMAGE);
 		int x = centerX + 17;
 		int y = -24;
-		GuiHelper.drawTexturedRect(x, y, x + 18.5, y + 20);
+		graphics.blit(IMAGE, x, y, 0, 0, 18, 20);
 	}
-	
+
 	@Override
-	public void drawScreen(int mouseX, int mouseY, float partialTicks)
-	{
-		drawDefaultBackground();
+	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+		renderBackground(graphics, mouseX, mouseY, partialTicks);
 		oldMouseX = mouseX;
 		oldMouseY = mouseY;
-		super.drawScreen(mouseX, mouseY, partialTicks);
-		GuiHelper.drawHoveringTextForButtons(this, buttonList, mouseX, mouseY);
-		if (buttonJEI.isMouseOver())
-			drawHoveringText("Get more info on Chiseled Armor", mouseX, mouseY);
-		
+		super.render(graphics, mouseX, mouseY, partialTicks);
+
+		// Draw hovering text for buttons
+		if (buttonHelp.isHoveredOrFocused()) {
+			List<Component> tooltipComponents = buttonHelp.getHoverText().stream()
+					.map(Component::literal)
+					.collect(Collectors.toList());
+			graphics.renderComponentTooltip(font, tooltipComponents, mouseX, mouseY);
+		}
+		if (buttonJEI.isHoveredOrFocused()) {
+			graphics.renderTooltip(font, Component.literal("Get more info on Chiseled Armor"), mouseX, mouseY);
+		}
+
 		boolean cancelStackHoverTextRender = false;
-		if (helpMode)
-		{
-			Slot slot = getSlotUnderMouse();
-			if (slot != null && slot.slotNumber > 45)
-			{
-				drawHoveringText("Only Chiseled Armor with items to render can be put in these slots.\n\nArmor warn here will render " +
-						TextFormatting.BLUE + (slot.slotNumber < 50 ? "in place of" : "in addition to") + TextFormatting.WHITE + 
-						" any normally worn armor, but will not confer any additional protection.", mouseX, mouseY);
+		if (helpMode) {
+			Slot slot = hoveredSlot;
+			if (slot != null && slot.getContainerSlot() > 45) {
+				graphics.renderTooltip(font,
+						Component.literal(
+								"Only Chiseled Armor with items to render can be put in these slots.\n\nArmor worn here will render "
+										+ ChatFormatting.BLUE
+										+ (slot.getContainerSlot() < 50 ? "in place of" : "in addition to")
+										+ ChatFormatting.WHITE
+										+ " any normally worn armor, but will not confer any additional protection."),
+						mouseX, mouseY);
 				cancelStackHoverTextRender = true;
 			}
 		}
 		if (!cancelStackHoverTextRender)
-			renderHoveredToolTip(mouseX, mouseY);
+			renderTooltip(graphics, mouseX, mouseY);
 	}
-	
+
 	@Override
-	protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY)
-	{
-		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-		mc.getTextureManager().bindTexture(BACKGROUND);
-		drawTexturedModalRect(guiLeft, guiTop, 0, 0, xSize, ySize);
-		GuiInventory.drawEntityOnScreen(guiLeft + 51, guiTop + 75, 30, guiLeft + 51 - oldMouseX, guiTop + 75 - 50 - oldMouseY, mc.player);
-		GlStateManager.pushMatrix();
-		GlStateManager.translate(0, 0, -200);
-		RenderHelper.enableGUIStandardItemLighting();
-		GlStateManager.enableDepth();
-		IChiseledArmorSlotsHandler cap = ChiseledArmorSlotsHandler.getCapability(mc.player);
-		for (int i = 0; i < ChiseledArmorSlotsHandler.COUNT_SETS; i++)
-		{
-			for (int j = 0; j <ChiseledArmorSlotsHandler.COUNT_TYPES; j++)
-			{
-				if (cap == null || cap.getStackInSlot(j * ChiseledArmorSlotsHandler.COUNT_TYPES + i).isEmpty())
-				{
-					RenderState.renderStateModelIntoGUI(null, ArmorType.values()[i].getIconModel(),
-							ItemStack.EMPTY, 0.4F, true, false, guiLeft + 71 + 18 * j + (j == 0 ? 0 : 21), guiTop + 6 + i * 18 + ICON_STACK_OFFSETS[i], 0, 0, 1);
+	protected void renderBg(GuiGraphics graphics, float partialTicks, int mouseX, int mouseY) {
+		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+		graphics.blit(BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight);
+		InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, leftPos + 26, topPos + 8, leftPos + 75,
+				topPos + 78, 30, 0.0625F, mouseX, mouseY, minecraft.player);
+
+		PoseStack poseStack = graphics.pose();
+		poseStack.pushPose();
+		poseStack.translate(0, 0, -200);
+		Lighting.setupFor3DItems();
+		RenderSystem.enableDepthTest();
+		IChiseledArmorSlotsHandler cap = ChiseledArmorSlotsHandler.getCapability(minecraft.player);
+		for (int i = 0; i < ChiseledArmorSlotsHandler.COUNT_SETS; i++) {
+			for (int j = 0; j < ChiseledArmorSlotsHandler.COUNT_TYPES; j++) {
+				if (cap == null || cap.getStackInSlot(j * ChiseledArmorSlotsHandler.COUNT_TYPES + i).isEmpty()) {
+					RenderState.renderStateModelIntoGUI(graphics, null, ArmorType.values()[i].getIconModel(),
+							ItemStack.EMPTY, 0.4F, true, false,
+							leftPos + 71 + 18 * j + (j == 0 ? 0 : 21), topPos + 6 + i * 18 + ICON_STACK_OFFSETS[i], 0,
+							0, 1);
 				}
 			}
 		}
-		GlStateManager.popMatrix();
-		if (helpMode)
-		{
+		poseStack.popPose();
+		if (helpMode) {
 			int x, y;
-			for (int i = 0; i < ChiseledArmorSlotsHandler.COUNT_SETS; i++)
-			{
-				for (int j = 0; j < ChiseledArmorSlotsHandler.COUNT_TYPES; j++)
-				{
-					Slot slot = inventorySlots.inventorySlots.get(46 + i * ChiseledArmorSlotsHandler.COUNT_TYPES + j);
-					x = guiLeft + slot.xPos;
-					y = guiTop + slot.yPos;
-					drawRect(x, y, x + 16, y + 16, GuiChiseledArmor.HELP_TEXT_BACKGROUNG_COLOR);
+			for (int i = 0; i < ChiseledArmorSlotsHandler.COUNT_SETS; i++) {
+				for (int j = 0; j < ChiseledArmorSlotsHandler.COUNT_TYPES; j++) {
+					Slot slot = menu.slots.get(46 + i * ChiseledArmorSlotsHandler.COUNT_TYPES + j);
+					x = leftPos + slot.x;
+					y = topPos + slot.y;
+					graphics.fill(x, y, x + 16, y + 16, GuiChiseledArmor.HELP_TEXT_BACKGROUNG_COLOR);
 				}
 			}
 		}
 	}
-	
+
 	@Override
-	protected void keyTyped(char typedChar, int keyCode) throws IOException
-	{
-		if (Configs.armorSlotsGuiExitToMainInventory && (keyCode == Keyboard.KEY_ESCAPE || mc.gameSettings.keyBindInventory.isActiveAndMatches(keyCode)))
-		{
+	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (Configs.armorSlotsGuiExitToMainInventory && (keyCode == InputConstants.KEY_ESCAPE
+				|| minecraft.options.keyInventory.matches(keyCode, scanCode))) {
 			openVanillaInventory(oldMouseX, oldMouseY);
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketOpenInventoryGui(true));
-			return;
+			// Networking: Send open inventory GUI packet
+			// ExtraBitManipulation.sendToServer(new OpenInventoryGuiPayload(true));
+			return true;
 		}
-		super.keyTyped(typedChar, keyCode);
+		return super.keyPressed(keyCode, scanCode, modifiers);
 	}
-	
-	@Override
-	protected void actionPerformed(GuiButton button) throws IOException
-	{
-		if (button == buttonJEI)
-			JustEnoughItemsPlugin.openCategory(ChiseledArmorInfoRecipeCategory.UID);
-		else
-			super.actionPerformed(button);
-		
-		helpMode = buttonHelp.selected;
-		if (JeiReferences.isLoaded)
-			buttonJEI.visible = helpMode;
+
+	public void openVanillaInventory(float mouseX, float mouseY) {
+		Player player = minecraft.player;
+		player.containerMenu.removed(player);
+		InventoryScreen gui = new InventoryScreen(player);
+		minecraft.setScreen(gui);
 	}
-	
-	
-	public void openVanillaInventory(float mouseX, float mouseY)
-	{
-		EntityPlayer player = ClientHelper.getPlayer();
-		player.openContainer.onContainerClosed(player);
-		GuiInventory gui = new GuiInventory(player);
-		mc.displayGuiScreen(gui);
-		ReflectionExtraBitManipulation.setCursorPosition(gui, mouseX, mouseY);
-	}
-	
 }

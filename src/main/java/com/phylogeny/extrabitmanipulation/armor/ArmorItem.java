@@ -75,8 +75,19 @@ public class ArmorItem {
 		poseStack.pushPose();
 		poseStack.scale(scale2, scale2, scale2);
 
-		// ChiselsAndBits 블록이 아닌 경우 추가 스케일링
-		// TODO: ChiselsAndBits API 연동
+		// ChiselsAndBits 블록이 아닌 경우 추가 스케일링 (vanilla blocks need 0.5x scale)
+		if (ChiselsAndBitsAPIAccess.isApiAvailable()) {
+			try {
+				mod.chiselsandbits.api.ItemType itemType = ChiselsAndBitsAPIAccess.apiInstance.getItemType(stack);
+				if (itemType != mod.chiselsandbits.api.ItemType.CHISELED_BLOCK) {
+					// Non-chiseled blocks need additional scaling to fit properly
+					poseStack.scale(0.5f, 0.5f, 0.5f);
+				}
+			} catch (Exception e) {
+				// If API call fails, assume it's a regular block
+				poseStack.scale(0.5f, 0.5f, 0.5f);
+			}
+		}
 
 		Minecraft.getInstance().getItemRenderer().renderStatic(
 				stack, ItemDisplayContext.NONE, packedLight,

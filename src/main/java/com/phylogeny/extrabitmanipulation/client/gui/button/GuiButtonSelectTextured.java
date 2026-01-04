@@ -1,76 +1,76 @@
 package com.phylogeny.extrabitmanipulation.client.gui.button;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.util.ResourceLocation;
+import com.mojang.blaze3d.systems.RenderSystem;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 
 import com.phylogeny.extrabitmanipulation.client.ClientHelper;
 import com.phylogeny.extrabitmanipulation.client.GuiHelper;
 
-public class GuiButtonSelectTextured extends GuiButtonSelect
-{
+/**
+ * Textured selectable button - Ported to Fabric 1.20.4 Mojang mappings
+ */
+public class GuiButtonSelectTextured extends GuiButtonSelect {
 	private ResourceLocation texture;
 	private float rightOffsetX;
 	private boolean shiftRight;
 	private static int scaleFactor;
-	
+
 	public GuiButtonSelectTextured(int buttonId, int x, int y, int width, int height, String text,
-			String hoverText, int colorFirst, int colorSecond, ResourceLocation texture)
-	{
+			String hoverText, int colorFirst, int colorSecond, ResourceLocation texture) {
 		super(buttonId, x, y, width, height, text, hoverText, colorFirst, colorSecond);
 		this.texture = texture;
-		scaleFactor = GuiHelper.getScaleFactor();
+		scaleFactor = GuiHelper.getScaleFactorInt();
 	}
-	
-	public void setRightOffsetX(float textureOffsetX, boolean shiftRight)
-	{
+
+	public void setRightOffsetX(float textureOffsetX, boolean shiftRight) {
 		this.rightOffsetX = textureOffsetX;
 		this.shiftRight = shiftRight;
 	}
-	
-	private void shiftRight()
-	{
+
+	private void shiftRight(GuiGraphics guiGraphics) {
 		if (shiftRight)
-			GlStateManager.translate(rightOffsetX, 0, 0);
+			guiGraphics.pose().translate(rightOffsetX, 0, 0);
 	}
-	
+
 	@Override
-	protected void drawCustomRect()
-	{
-		GlStateManager.pushMatrix();
-		shiftRight();
-		GuiHelper.drawRect(x, y, x + width + rightOffsetX, y + height, selected ? colorFirst : colorSecond);
-		GlStateManager.popMatrix();
+	protected void drawCustomRect(GuiGraphics guiGraphics) {
+		guiGraphics.pose().pushPose();
+		shiftRight(guiGraphics);
+		// Draw selection rectangle
+		guiGraphics.fill(getX(), getY(), (int)(getX() + width + rightOffsetX), getY() + height,
+				selected ? colorFirst : colorSecond);
+		guiGraphics.pose().popPose();
 	}
-	
+
 	@Override
-	public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks)
-	{
-		super.drawButton(mc, mouseX, mouseY, partialTicks);
+	public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+		super.renderWidget(guiGraphics, mouseX, mouseY, partialTicks);
 		if (!visible)
 			return;
-		
-		GlStateManager.pushMatrix();
-		ClientHelper.bindTexture(texture);
-		if (hovered)
-			GlStateManager.color(1, 1, 160 / 255.0F, 1);
+
+		guiGraphics.pose().pushPose();
+		RenderSystem.setShaderTexture(0, texture);
+		if (isHovered)
+			RenderSystem.setShaderColor(1, 1, 160 / 255.0F, 1);
 		else
-			GlStateManager.color(1, 1, 1, 1);
-		
-		shiftRight();
-		double iconX = x;
-		double iconY = y;
+			RenderSystem.setShaderColor(1, 1, 1, 1);
+
+		shiftRight(guiGraphics);
+		double iconX = getX();
+		double iconY = getY();
 		double iconWidth = width + rightOffsetX;
-		double iconHieght = height;
-		if (scaleFactor == 3)
-		{
+		double iconHeight = height;
+		if (scaleFactor == 3) {
 			iconX += iconWidth / 6.0F;
-			iconY += iconHieght / 6.0F;
+			iconY += iconHeight / 6.0F;
 			iconWidth /= 1.5F;
-			iconHieght /= 1.5F;
+			iconHeight /= 1.5F;
 		}
-		GuiHelper.drawTexturedRect(iconX, iconY, iconX + iconWidth, iconY + iconHieght);
-		GlStateManager.popMatrix();
+		GuiHelper.drawTexturedRect(guiGraphics, iconX, iconY, iconX + iconWidth, iconY + iconHeight);
+		RenderSystem.setShaderColor(1, 1, 1, 1);
+		guiGraphics.pose().popPose();
 	}
-	
+
 }

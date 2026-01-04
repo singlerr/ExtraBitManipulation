@@ -2,79 +2,89 @@ package com.phylogeny.extrabitmanipulation.client.gui.button;
 
 import java.util.List;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 
-public class GuiButtonHelp extends GuiButtonCustom
-{
-	List<GuiButton> buttonList;
-	
-	public GuiButtonHelp(int buttonId, List<GuiButton> buttonList, int x, int y, String hoverText, String hoverTextSelected)
-	{
+/**
+ * Help button class - Ported to Fabric 1.20.4 Mojang mappings
+ */
+public class GuiButtonHelp extends GuiButtonCustom {
+	List<Button> buttonList;
+
+	public GuiButtonHelp(int buttonId, List<Button> buttonList, int x, int y, String hoverText,
+			String hoverTextSelected) {
 		super(buttonId, x, y, 12, 12, "?", hoverText);
 		this.buttonList = buttonList;
 		setHoverTextSelected(hoverTextSelected);
 		setTextOffsetX(0.5F);
 		setTextOffsetY(0.5F);
 	}
-	
-	@Override
-	public boolean mousePressed(Minecraft mc, int mouseX, int mouseY)
-	{
-		boolean pressed = super.mousePressed(mc, mouseX, mouseY);
-		if (pressed)
-		{
-			boolean helpMode = !selected;
-			selected = helpMode;
-			for (GuiButton button : buttonList)
-			{
-				if (button != this && button instanceof GuiButtonBase)
-					((GuiButtonBase) button).setHelpMode(helpMode);
-			}
-		}
-		return pressed;
+
+	/**
+	 * 버튼 리스트 없이 생성 (나중에 setButtonList로 설정 가능)
+	 */
+	public GuiButtonHelp(int buttonId, int x, int y, String hoverText, String hoverTextSelected) {
+		super(buttonId, x, y, 12, 12, "?", hoverText);
+		this.buttonList = new java.util.ArrayList<>();
+		setHoverTextSelected(hoverTextSelected);
+		setTextOffsetX(0.5F);
+		setTextOffsetY(0.5F);
 	}
-	
+
+	public void setButtonList(List<Button> buttonList) {
+		this.buttonList = buttonList;
+	}
+
 	@Override
-	public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks)
-	{
-		int x = this.x + 6;
-		int y = this.y + 6;
+	public void onClick(double mouseX, double mouseY) {
+		super.onClick(mouseX, mouseY);
+		boolean helpMode = !selected;
+		selected = helpMode;
+		for (Button button : buttonList) {
+			if (button != this && button instanceof GuiButtonBase)
+				((GuiButtonBase) button).setHelpMode(helpMode);
+		}
+	}
+
+	@Override
+	public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+		int xCenter = getX() + 6;
+		int yCenter = getY() + 6;
 		double radius = 6;
 		int red, green, blue;
-		if (selected)
-		{
+		if (selected) {
 			red = blue = 0;
 			green = 200;
-		}
-		else
-		{
+		} else {
 			red = green = blue = 120;
 		}
-		Tessellator tessellator = Tessellator.getInstance();
-		BufferBuilder buffer = tessellator.getBuffer();
-		GlStateManager.enableBlend();
-		GlStateManager.disableTexture2D();
-		GlStateManager.tryBlendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
-				GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-		buffer.begin(GL11.GL_TRIANGLE_FAN, DefaultVertexFormats.POSITION_COLOR);
-		buffer.pos(x, y, 0).color(red, green, blue, 255).endVertex();
+
+		// Draw circle using tessellator
+		RenderSystem.enableBlend();
+		RenderSystem.defaultBlendFunc();
+
+		Tesselator tessellator = Tesselator.getInstance();
+		BufferBuilder buffer = tessellator.getBuilder();
+		buffer.begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_COLOR);
+
+		buffer.vertex(xCenter, yCenter, 0).color(red, green, blue, 255).endVertex();
 		double s = 30;
-		for(int k = 0; k <= s; k++) 
-		{
+		for (int k = 0; k <= s; k++) {
 			double angle = (Math.PI * 2 * k / s) + Math.toRadians(180);
-			buffer.pos(x + Math.sin(angle) * radius, y + Math.cos(angle) * radius, 0).color(red, green, blue, 255).endVertex();
+			buffer.vertex(xCenter + Math.sin(angle) * radius, yCenter + Math.cos(angle) * radius, 0)
+					.color(red, green, blue, 255).endVertex();
 		}
-		tessellator.draw();
-		GlStateManager.enableTexture2D();
-		GlStateManager.disableBlend();
-		super.drawButton(mc, mouseX, mouseY, partialTicks);
+
+		tessellator.end();
+
+		RenderSystem.disableBlend();
+		super.renderWidget(guiGraphics, mouseX, mouseY, partialTicks);
 	}
-	
+
 }

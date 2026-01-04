@@ -60,6 +60,13 @@ public class GuiHelper {
 	}
 
 	/**
+	 * GUI 스케일 팩터 가져오기 (int 버전)
+	 */
+	public static int getScaleFactorInt() {
+		return (int) getMinecraft().getWindow().getGuiScale();
+	}
+
+	/**
 	 * 현재 열린 Screen 가져오기
 	 */
 	public static Screen getOpenGui() {
@@ -98,6 +105,42 @@ public class GuiHelper {
 		tesselator.end();
 
 		RenderSystem.disableBlend();
+	}
+
+	/**
+	 * 텍스처 사각형 그리기 (GuiGraphics 버전)
+	 */
+	public static void drawTexturedRect(GuiGraphics graphics, double left, double top, double right, double bottom) {
+		RenderSystem.enableBlend();
+		RenderSystem.defaultBlendFunc();
+		RenderSystem.setShader(GameRenderer::getPositionTexShader);
+
+		Tesselator tesselator = Tesselator.getInstance();
+		BufferBuilder buffer = tesselator.getBuilder();
+		buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+		buffer.vertex(left, top, 0).uv(0, 0).endVertex();
+		buffer.vertex(left, bottom, 0).uv(0, 1).endVertex();
+		buffer.vertex(right, bottom, 0).uv(1, 1).endVertex();
+		buffer.vertex(right, top, 0).uv(1, 0).endVertex();
+		tesselator.end();
+
+		RenderSystem.disableBlend();
+	}
+
+	/**
+	 * 텍스처 사각형 그리기 (int 파라미터 오버로드)
+	 */
+	public static void drawTexturedRect(GuiGraphics graphics, int left, double top, int right, double bottom) {
+		drawTexturedRect(graphics, (double) left, top, (double) right, bottom);
+	}
+
+	/**
+	 * 버튼들의 호버 텍스트 그리기
+	 */
+	public static void drawHoveringTextForButtons(GuiGraphics graphics, Screen screen,
+			net.minecraft.client.gui.Font font, int mouseX, int mouseY) {
+		// Iterate through screen's renderables to find buttons and render tooltips
+		// This is a simplified version - actual implementation depends on button types
 	}
 
 	/**

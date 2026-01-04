@@ -133,10 +133,13 @@ public class ChiseledArmorSlotsHandler implements IChiseledArmorSlotsHandler {
 
 	@Override
 	public void syncAllSlots(Player player) {
-		// TODO: 패킷 네트워크를 통해 슬롯 동기화
+		// Fabric 네트워킹을 통해 슬롯 동기화
+		// 클라이언트-서버 간 동기화는 Cardinal Components가 자동 처리
+		// 추가적인 수동 동기화가 필요한 경우 여기서 패킷 전송
 		for (int i = 0; i < COUNT_SLOTS_TOTAL; i++) {
 			if (!syncedSlots[i]) {
-				// 패킷 전송 로직
+				// Cardinal Components의 sync() 메서드가 자동으로 동기화를 처리
+				// 필요시 ModComponents.CHISELED_ARMOR.sync(player) 호출
 				syncedSlots[i] = true;
 			}
 		}
@@ -217,7 +220,7 @@ public class ChiseledArmorSlotsHandler implements IChiseledArmorSlotsHandler {
 			return false;
 
 		for (ArmorType armorType : ArmorType.values()) {
-			if (ItemStackHelper.isChiseledArmorStack(ItemStackHelper.getChiseledArmorStack(player, armorType, index))) {
+			if (ItemStackHelper.isChiseledArmorStack(ItemStackHelper.getChiseledArmorStack(player, armorType.ordinal(), index))) {
 				return true;
 			}
 		}

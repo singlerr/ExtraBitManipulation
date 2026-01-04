@@ -2,8 +2,11 @@ package com.phylogeny.extrabitmanipulation.init;
 
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.item.*;
+import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
+import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorMovingPart;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -29,7 +32,11 @@ public class ItemsExtraBitManipulation {
 	public static Item SCULPTING_SPADE_CURVED_HEAD;
 	public static Item SCULPTING_SPADE_SQUARED_HEAD;
 
-	// 치즐드 갑옷은 추후 구현
+	// 치즐드 갑옷
+	public static Item chiseledHelmetDiamond;
+	public static Item chiseledChestplateDiamond;
+	public static Item chiseledLeggingsDiamond;
+	public static Item chiseledBootsDiamond;
 
 	public static void register() {
 		ExtraBitManipulation.LOGGER.info("Registering items");
@@ -52,6 +59,23 @@ public class ItemsExtraBitManipulation {
 		SCULPTING_SQUARE_HEAD = register("sculpting_square_head", new ItemExtraBitManipulationBase());
 		SCULPTING_SPADE_CURVED_HEAD = register("sculpting_spade_curved_head", new ItemExtraBitManipulationBase());
 		SCULPTING_SPADE_SQUARED_HEAD = register("sculpting_spade_squared_head", new ItemExtraBitManipulationBase());
+
+		// 치즐드 갑옷 (Diamond)
+		chiseledHelmetDiamond = register("chiseled_helmet", new ItemChiseledArmor("chiseled_helmet",
+				ArmorMaterials.DIAMOND, ArmorType.HELMET,
+				ArmorMovingPart.HEAD));
+		
+		chiseledChestplateDiamond = register("chiseled_chestplate", new ItemChiseledArmor("chiseled_chestplate",
+				ArmorMaterials.DIAMOND, ArmorType.CHESTPLATE,
+				ArmorMovingPart.TORSO, ArmorMovingPart.ARM_RIGHT, ArmorMovingPart.ARM_LEFT));
+		
+		chiseledLeggingsDiamond = register("chiseled_leggings", new ItemChiseledArmor("chiseled_leggings",
+				ArmorMaterials.DIAMOND, ArmorType.LEGGINGS,
+				ArmorMovingPart.PELVIS, ArmorMovingPart.LEG_RIGHT, ArmorMovingPart.LEG_LEFT));
+		
+		chiseledBootsDiamond = register("chiseled_boots", new ItemChiseledArmor("chiseled_boots",
+				ArmorMaterials.DIAMOND, ArmorType.BOOTS,
+				ArmorMovingPart.FOOT_RIGHT, ArmorMovingPart.FOOT_LEFT));
 
 		// 블록 아이템
 		Registry.register(BuiltInRegistries.ITEM,

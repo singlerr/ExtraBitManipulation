@@ -1,6 +1,7 @@
 package com.phylogeny.extrabitmanipulation.config;
 
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 /**
@@ -10,6 +11,7 @@ import net.minecraft.world.level.block.Blocks;
  */
 public class ConfigReplacementBits {
 	private BlockState replacementState = Blocks.AIR.defaultBlockState();
+	private Block defaultReplacementBit = Blocks.STONE;
 
 	public BlockState getReplacementState() {
 		return replacementState;
@@ -17,6 +19,18 @@ public class ConfigReplacementBits {
 
 	public void setReplacementState(BlockState state) {
 		this.replacementState = state;
+	}
+
+	/**
+	 * Get the default replacement bit block
+	 * Used when a state cannot be chiseled
+	 */
+	public Block getDefaultReplacementBit() {
+		return defaultReplacementBit;
+	}
+
+	public void setDefaultReplacementBit(Block block) {
+		this.defaultReplacementBit = block;
 	}
 
 	public static ConfigReplacementBits createDefault() {

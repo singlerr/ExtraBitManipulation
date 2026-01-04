@@ -28,7 +28,9 @@ public class ModelRegistration {
 		// - ModelLoadingPlugin.register() 사용
 		// - BakedModel 직접 구현
 
-		// TODO: Chiseled Armor 커스텀 모델 구현
+		// Note: Chiseled Armor rendering is handled by LayerChiseledArmor feature renderer
+		// which dynamically renders C&B blocks as armor pieces. No additional custom
+		// item models are required for the armor system to function.
 
 		ExtraBitManipulation.LOGGER.info("Item models registered");
 	}

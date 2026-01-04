@@ -18,8 +18,12 @@ public class RecipesExtraBitManipulation {
 		// Fabric에서는 레시피를 data/extrabitmanipulation/recipes/ 디렉토리의 JSON 파일로 정의합니다.
 		// 동적 레시피가 필요한 경우 RuntimeResourcePack 또는 RecipeProvider를 사용합니다.
 
-		// TODO: Chiseled Armor 레시피 구현
-		// - 기존 Forge RecipeChiseledArmor를 Fabric Recipe Serializer로 변환
+		// Note: Chiseled Armor recipes are defined in JSON files:
+		// - data/extrabitmanipulation/recipes/chiseled_helmet.json
+		// - data/extrabitmanipulation/recipes/chiseled_chestplate.json
+		// - data/extrabitmanipulation/recipes/chiseled_leggings.json
+		// - data/extrabitmanipulation/recipes/chiseled_boots.json
+		// These use the body_part_template block as input.
 
 		ExtraBitManipulation.LOGGER.info("Recipes registered");
 	}

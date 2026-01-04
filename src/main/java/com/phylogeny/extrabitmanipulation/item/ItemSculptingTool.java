@@ -25,6 +25,9 @@ import net.fabricmc.api.Environment;
 
 import java.util.List;
 
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+
 /**
  * Sculpting Tool - 조각 도구 (curved/straight, spade/wire)
  * 
@@ -270,6 +273,13 @@ public class ItemSculptingTool extends ItemBitToolBase {
 	public Component getName(ItemStack stack) {
 		String type = (curved ? "Curved " : "Straight ") + (removeBits ? "Wire" : "Spade");
 		return Component.literal(type);
+	}
+
+	/**
+	 * 배치 사운드 재생
+	 */
+	public static void playPlacementSound(Player player, Level level, BlockPos pos, float volume) {
+		level.playSound(player, pos, SoundEvents.STONE_PLACE, SoundSource.BLOCKS, volume, 1.0f);
 	}
 
 	/**

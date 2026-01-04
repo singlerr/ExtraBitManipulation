@@ -32,7 +32,14 @@ public class ExtraBitManipulation implements ModInitializer {
 		ChiselsAndBitsAPIAccess.initialize();
 
 		// 네트워킹 등록
-		PacketRegistration.registerPackets();
+		// 네트워킹 등록
+		PacketRegistration.init();
+
+		// 이벤트 핸들러 초기화
+		com.phylogeny.extrabitmanipulation.armor.capability.ArmorEventHandler.init();
+
+		// 이벤트 핸들러 초기화
+		com.phylogeny.extrabitmanipulation.armor.capability.ArmorEventHandler.init();
 
 		LOGGER.info("Extra Bit Manipulation initialization complete");
 	}

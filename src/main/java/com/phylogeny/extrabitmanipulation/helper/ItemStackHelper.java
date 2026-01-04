@@ -1,10 +1,13 @@
 package com.phylogeny.extrabitmanipulation.helper;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
+import com.phylogeny.extrabitmanipulation.component.ChiseledArmorComponent;
+import com.phylogeny.extrabitmanipulation.component.ModComponents;
 import com.phylogeny.extrabitmanipulation.item.ItemBitToolBase;
 import com.phylogeny.extrabitmanipulation.item.ItemBitWrench;
+import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
 import com.phylogeny.extrabitmanipulation.item.ItemModelingTool;
 import com.phylogeny.extrabitmanipulation.item.ItemSculptingTool;
 import mod.chiselsandbits.api.ItemType;
@@ -124,13 +127,12 @@ public class ItemStackHelper {
 		return item instanceof ItemBitWrench;
 	}
 
-	// TODO: ItemChiseledArmor 포팅 후 추가
 	public static boolean isChiseledArmorStack(ItemStack stack) {
-		return false;
+		return isChiseledArmorItem(stack.getItem());
 	}
 
 	public static boolean isChiseledArmorItem(Item item) {
-		return false;
+		return item instanceof ItemChiseledArmor;
 	}
 
 	public static boolean isDesignStack(ItemStack stack) {
@@ -151,5 +153,15 @@ public class ItemStackHelper {
 
 	public static boolean isChiseledArmorNotEmpty(ItemStack stack) {
 		return getArmorData(getNBTOrNew(stack)).getBoolean("ArmorNotEmpty");
+	}
+
+	/**
+	 * Fabric 포팅: ChiseledArmorComponent를 통해 갑옷 스택 가져오기
+	 */
+	public static ItemStack getChiseledArmorStack(Player player, int armorTypeOrdinal, int indexArmorSet) {
+		ChiseledArmorComponent component = ModComponents.CHISELED_ARMOR.get(player);
+		ItemChiseledArmor.ArmorType type = ItemChiseledArmor.ArmorType.values()[armorTypeOrdinal];
+		int slotIndex = type.getSlotIndex(indexArmorSet);
+		return component.getStackInSlot(slotIndex);
 	}
 }

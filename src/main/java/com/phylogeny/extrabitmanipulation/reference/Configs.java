@@ -9,6 +9,8 @@ import com.phylogeny.extrabitmanipulation.config.ConfigShapeRender;
 import com.phylogeny.extrabitmanipulation.config.ConfigShapeRenderPair;
 import com.phylogeny.extrabitmanipulation.init.ModelRegistration.ArmorModelRenderMode;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.state.BlockState;
+import mod.chiselsandbits.api.IBitBrush;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -24,6 +26,7 @@ public class Configs {
 	// ===== CHISELED ARMOR SETTINGS =====
 	public static ArmorModelRenderMode armorModelRenderMode = ArmorModelRenderMode.IF_EMPTY;
 	public static boolean armorSlotsGuiExitToMainInventory = true;
+	public static boolean dropChiseledArmorOnDeath = true;
 	public static float armorZFightingBufferScale = 0.01f;
 	public static float armorZFightingBufferScaleRightLegOrFoot = 0.01f;
 	public static float armorZFightingBufferTranslationFeet = 0.0f;
@@ -51,6 +54,8 @@ public class Configs {
 	public static ConfigBitToolSettingBoolean modelGuiOpen;
 	public static String[] modelBlockToBitMapEntryStrings = new String[0];
 	public static String[] modelStateToBitMapEntryStrings = new String[0];
+	public static Map<BlockState, IBitBrush> modelBlockToBitMap = new HashMap<>();
+	public static Map<BlockState, IBitBrush> modelStateToBitMap = new HashMap<>();
 
 	// ===== SCULPTING TOOL SETTINGS =====
 	public static boolean displayNameDiameter = true;

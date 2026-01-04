@@ -72,4 +72,5 @@ public class NBTKeys {
 	public static final String ARMOR_USE_BIT_GRID = "useBitGrid";
 	public static final String ARMOR_POS = "pos";
 	public static final String ARMOR_HIT = "hit";
+	public static final String ARMOR_PARTS = "parts";
 }

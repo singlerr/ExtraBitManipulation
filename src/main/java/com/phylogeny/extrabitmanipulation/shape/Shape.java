@@ -1,6 +1,6 @@
 package com.phylogeny.extrabitmanipulation.shape;
 
-import javax.annotation.Nonnull;
+import org.jetbrains.annotations.NotNull;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
@@ -94,12 +94,12 @@ public abstract class Shape {
 		return new Vec3(d0, d1, d2);
 	}
 
-	@Nonnull
+	@NotNull
 	protected AABB getBoundingBox() {
 		return new AABB(0, 0, 0, 1, 1, 1);
 	}
 
-	@Nonnull
+	@NotNull
 	private AABB getIntersectingBox(AABB box1, AABB box2) {
 		if (box1.minX > box2.maxX || box2.minX > box1.maxX ||
 				box1.minY > box2.maxY || box2.minY > box1.maxY ||

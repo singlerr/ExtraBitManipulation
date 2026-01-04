@@ -1,6 +1,6 @@
 package com.phylogeny.extrabitmanipulation.helper;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import com.phylogeny.extrabitmanipulation.item.ItemSculptingTool;
 import com.phylogeny.extrabitmanipulation.shape.Shape;
@@ -11,6 +11,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
+import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
+import com.phylogeny.extrabitmanipulation.reference.Configs;
+import com.phylogeny.extrabitmanipulation.config.ConfigBitToolSettingInt;
 
 /**
  * BitToolSettingsHelper - Fabric 1.20.4 포팅 (Mojang Official Mappings)
@@ -60,6 +63,19 @@ public class BitToolSettingsHelper {
 	public static final String NBT_ARMOR_MODE = "ArmorMode";
 	public static final String NBT_ARMOR_SCALE = "ArmorScale";
 	public static final String NBT_ARMOR_TARGET_BITS = "ArmorTargetBits";
+	public static final String NBT_ARMOR_MOVING_PART = "movingPart"; // Matches NBTKeys.ARMOR_MOVING_PART
+
+	// ==================== BitMap 속성 ====================
+
+	/**
+	 * BitMap 속성 설정 (config에 저장)
+	 */
+	public static void setBitMapProperty(boolean isStateMode, String[] entryStrings) {
+		// This method would save the bitMap entries to config
+		// For now it's a stub implementation
+		// In Forge, this was using Configuration to save properties
+		// In Fabric, we'd use the Config system
+	}
 
 	// ==================== Direction 이름 ====================
 
@@ -297,5 +313,259 @@ public class BitToolSettingsHelper {
 
 	public static String getOffsetShapeText(boolean offsetShape) {
 		return "Offset Shape: " + (offsetShape ? "true" : "false");
+	}
+
+	public static void setArmorMovingPart(Player player, ItemStack stack, int partIndex, int armorTypeOrdinal) {
+		stack.getOrCreateTag().putInt(NBT_ARMOR_MOVING_PART, partIndex);
+	}
+
+	public static int getArmorMovingPart(CompoundTag nbt, ItemChiseledArmor.ArmorType type) {
+		return nbt.contains(NBT_ARMOR_MOVING_PART) ? nbt.getInt(NBT_ARMOR_MOVING_PART) : 0;
+	}
+	
+	public static ItemChiseledArmor.ArmorMovingPart getArmorMovingPart(CompoundTag nbt, ItemChiseledArmor armor) {
+		int partIndex = nbt.contains(NBT_ARMOR_MOVING_PART) ? nbt.getInt(NBT_ARMOR_MOVING_PART) : 0;
+		ItemChiseledArmor.ArmorMovingPart[] parts = armor.MOVING_PARTS;
+		return partIndex < parts.length ? parts[partIndex] : parts[0];
+	}
+
+	public static String getArmorMovingPartText(CompoundTag nbt, ItemChiseledArmor item) {
+		int part = getArmorMovingPart(nbt, item.getArmorType());
+		return "Moving Part: " + part;
+	}
+
+	public static ConfigBitToolSettingInt getArmorMovingPartConfig(ItemChiseledArmor.ArmorType armorType) {
+		if (armorType == null)
+			return Configs.armorMovingPartHelmet;
+		switch (armorType) {
+			case HELMET:
+				return Configs.armorMovingPartHelmet;
+			case CHESTPLATE:
+				return Configs.armorMovingPartChestplate;
+			case LEGGINGS:
+				return Configs.armorMovingPartLeggings;
+			case BOOTS:
+				return Configs.armorMovingPartBoots;
+			default:
+				return Configs.armorMovingPartHelmet;
+		}
+	}
+
+	public static String getArmorScaleText(CompoundTag nbt) {
+		return getArmorScaleText(getArmorScale(nbt));
+	}
+
+	public static String getArmorModeText(CompoundTag nbt) {
+		return getArmorModeText(getArmorMode(nbt));
+	}
+
+	// ==================== Armor GUI 설정 (클라이언트 사이드) ====================
+	
+	// Static variables for GUI state persistence
+	private static int armorSetTabIndex = 0;
+	private static int armorTabIndex = 0;
+	private static int[] armorButtonPosition = new int[] {0, 0};
+	private static boolean armorPixelTranslation = true;
+	private static boolean armorLookAtCursor = true;
+	private static boolean armorFullIllumination = false;
+	
+	public static int getArmorSetTabIndex() {
+		return armorSetTabIndex;
+	}
+	
+	public static void setArmorSetTabIndex(int index) {
+		armorSetTabIndex = index;
+	}
+	
+	public static int getArmorTabIndex() {
+		return armorTabIndex;
+	}
+	
+	public static void setArmorTabIndex(int index) {
+		armorTabIndex = index;
+	}
+	
+	public static int[] getArmorButtonPosition() {
+		return armorButtonPosition;
+	}
+	
+	public static void setArmorButtonPosition(int x, int y) {
+		armorButtonPosition[0] = x;
+		armorButtonPosition[1] = y;
+	}
+	
+	public static boolean getArmorPixelTranslation() {
+		return armorPixelTranslation;
+	}
+	
+	public static void setArmorPixelTranslation(boolean value) {
+		armorPixelTranslation = value;
+	}
+	
+	public static boolean getArmorLookAtCursor() {
+		return armorLookAtCursor;
+	}
+	
+	public static void setArmorLookAtCursor(boolean value) {
+		armorLookAtCursor = value;
+	}
+	
+	public static boolean getArmorFullIllumination() {
+		return armorFullIllumination;
+	}
+	
+	public static void setArmorFullIllumination(boolean value) {
+		armorFullIllumination = value;
+	}
+	
+	// ==================== Bit Name 헬퍼 ====================
+	
+	public static String getBitName(ItemStack bitStack) {
+		if (bitStack == null || bitStack.isEmpty()) {
+			return "Air";
+		}
+		return bitStack.getHoverName().getString();
+	}
+
+	// ==================== 내부 클래스: ArmorBodyPartTemplateData ====================
+	
+	/**
+	 * Armor Body Part Template에 대한 설정 데이터
+	 */
+	public static class ArmorBodyPartTemplateData {
+		private final int mode;
+		private final int scale;
+		private final ItemChiseledArmor.ArmorMovingPart movingPart;
+		
+		public ArmorBodyPartTemplateData(CompoundTag nbt, ItemChiseledArmor armor) {
+			this.mode = getArmorMode(nbt);
+			this.scale = getArmorScale(nbt);
+			int partIndex = getArmorMovingPart(nbt, armor.getArmorType());
+			ItemChiseledArmor.ArmorMovingPart[] parts = armor.MOVING_PARTS;
+			this.movingPart = partIndex < parts.length ? parts[partIndex] : parts[0];
+		}
+
+		/** Constructor for direct values (used when reconstructing from network) */
+		public ArmorBodyPartTemplateData(int mode, int scale, ItemChiseledArmor.ArmorMovingPart movingPart) {
+			this.mode = mode;
+			this.scale = scale;
+			this.movingPart = movingPart;
+		}
+		
+		public int getMode() {
+			return mode;
+		}
+		
+		public int getScale() {
+			return scale;
+		}
+		
+		public ItemChiseledArmor.ArmorMovingPart getMovingPart() {
+			return movingPart;
+		}
+	}
+
+	// ==================== 내부 클래스: ArmorCollectionData ====================
+	
+	/**
+	 * Armor Collection에 대한 설정 데이터
+	 */
+	public static class ArmorCollectionData {
+		private net.minecraft.world.phys.AABB collectionBox;
+		private ItemChiseledArmor.ArmorMovingPart movingPart;
+		private Direction facing;
+		private net.minecraft.world.phys.Vec3 originBodyPart;
+		private int scale;
+		
+		/** 역직렬화용 기본 생성자 */
+		public ArmorCollectionData() {
+		}
+		
+		public ArmorCollectionData(net.minecraft.world.phys.AABB box, 
+								   ItemChiseledArmor.ArmorMovingPart movingPart,
+								   Direction facing,
+								   net.minecraft.world.phys.Vec3 origin,
+								   int scale) {
+			this.collectionBox = box;
+			this.movingPart = movingPart;
+			this.facing = facing;
+			this.originBodyPart = origin;
+			this.scale = scale;
+		}
+		
+		/** 네트워크에서 읽기 */
+		public void fromBytes(net.minecraft.network.FriendlyByteBuf buffer) {
+			// AABB 읽기
+			double minX = buffer.readDouble();
+			double minY = buffer.readDouble();
+			double minZ = buffer.readDouble();
+			double maxX = buffer.readDouble();
+			double maxY = buffer.readDouble();
+			double maxZ = buffer.readDouble();
+			this.collectionBox = new net.minecraft.world.phys.AABB(minX, minY, minZ, maxX, maxY, maxZ);
+			
+			// MovingPart 읽기 (ordinal)
+			int movingPartOrdinal = buffer.readVarInt();
+			ItemChiseledArmor.ArmorMovingPart[] parts = ItemChiseledArmor.ArmorMovingPart.values();
+			this.movingPart = movingPartOrdinal >= 0 && movingPartOrdinal < parts.length 
+					? parts[movingPartOrdinal] : parts[0];
+			
+			// Direction 읽기
+			this.facing = Direction.from3DDataValue(buffer.readVarInt());
+			
+			// Origin Vec3 읽기
+			double oX = buffer.readDouble();
+			double oY = buffer.readDouble();
+			double oZ = buffer.readDouble();
+			this.originBodyPart = new net.minecraft.world.phys.Vec3(oX, oY, oZ);
+			
+			// Scale 읽기
+			this.scale = buffer.readVarInt();
+		}
+		
+		/** 네트워크로 쓰기 */
+		public void toBytes(net.minecraft.network.FriendlyByteBuf buffer) {
+			// AABB 쓰기
+			buffer.writeDouble(collectionBox != null ? collectionBox.minX : 0);
+			buffer.writeDouble(collectionBox != null ? collectionBox.minY : 0);
+			buffer.writeDouble(collectionBox != null ? collectionBox.minZ : 0);
+			buffer.writeDouble(collectionBox != null ? collectionBox.maxX : 0);
+			buffer.writeDouble(collectionBox != null ? collectionBox.maxY : 0);
+			buffer.writeDouble(collectionBox != null ? collectionBox.maxZ : 0);
+			
+			// MovingPart 쓰기 (ordinal)
+			buffer.writeVarInt(movingPart != null ? movingPart.ordinal() : 0);
+			
+			// Direction 쓰기
+			buffer.writeVarInt(facing != null ? facing.get3DDataValue() : 0);
+			
+			// Origin Vec3 쓰기
+			buffer.writeDouble(originBodyPart != null ? originBodyPart.x : 0);
+			buffer.writeDouble(originBodyPart != null ? originBodyPart.y : 0);
+			buffer.writeDouble(originBodyPart != null ? originBodyPart.z : 0);
+			
+			// Scale 쓰기
+			buffer.writeVarInt(scale);
+		}
+		
+		public net.minecraft.world.phys.AABB getCollectionBox() {
+			return collectionBox;
+		}
+		
+		public ItemChiseledArmor.ArmorMovingPart getMovingPart() {
+			return movingPart;
+		}
+		
+		public Direction getFacing() {
+			return facing;
+		}
+		
+		public net.minecraft.world.phys.Vec3 getOriginBodyPart() {
+			return originBodyPart;
+		}
+		
+		public int getScale() {
+			return scale;
+		}
 	}
 }

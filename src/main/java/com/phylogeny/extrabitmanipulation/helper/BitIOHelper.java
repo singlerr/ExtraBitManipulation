@@ -76,7 +76,19 @@ public class BitIOHelper {
 			nbt.remove(key + 2);
 			nbt.remove(key + 3);
 		} else {
-			// TODO: 비 ID 기반 저장 구현 (덜 중요)
+			// Non-ID based storage: Store as registry name strings for better cross-version compatibility
+			// Format: "stateRegistryName1,bitStateId1;stateRegistryName2,bitStateId2;..."
+			StringBuilder sb = new StringBuilder();
+			for (Map.Entry<BlockState, IBitBrush> entry : stateToBitMap.entrySet()) {
+				if (sb.length() > 0) sb.append(";");
+				String stateStr = getStringFromState(entry.getKey());
+				int bitStateId = entry.getValue() != null ? entry.getValue().getStateID() : 0;
+				sb.append(stateStr).append(",").append(bitStateId);
+			}
+			nbt.putString(key + 2, sb.toString());
+			nbt.remove(key + 0);
+			nbt.remove(key + 1);
+			nbt.remove(key + 3);
 		}
 	}
 
@@ -105,9 +117,50 @@ public class BitIOHelper {
 
 			stateToBitMapFromStateIdArray(stateToBitMap, mapArray, api);
 		} else {
-			// TODO: 비 ID 기반 로드 구현
+			// Non-ID based loading: Parse from registry name strings
+			if (!nbt.contains(key + 2)) {
+				return stateToBitMap;
+			}
+			String data = nbt.getString(key + 2);
+			if (data.isEmpty()) {
+				return stateToBitMap;
+			}
+			String[] entries = data.split(";");
+			for (String entry : entries) {
+				String[] parts = entry.split(",");
+				if (parts.length >= 2) {
+					BlockState state = getStateFromString(parts[0]);
+					if (state != null && !isAir(state)) {
+						try {
+							int bitStateId = Integer.parseInt(parts[1]);
+							IBitBrush brush = api.createBrushFromState(Block.stateById(bitStateId));
+							stateToBitMap.put(state, brush);
+						} catch (Exception e) {
+							// Ignore invalid entries
+						}
+					}
+				}
+			}
 		}
 		return stateToBitMap;
+	}
+
+	/**
+	 * Model BitMap에서 엔트리 문자열 배열 가져오기
+	 */
+	public static String[] getEntryStringsFromModelBitMap(Map<BlockState, IBitBrush> stateToBitMap) {
+		if (stateToBitMap == null || stateToBitMap.isEmpty()) {
+			return new String[0];
+		}
+		List<String> entries = new ArrayList<>();
+		for (Map.Entry<BlockState, IBitBrush> entry : stateToBitMap.entrySet()) {
+			BlockState state = entry.getKey();
+			IBitBrush bit = entry.getValue();
+			String stateStr = getStringFromState(state);
+			String bitStr = bit != null ? String.valueOf(bit.getStateID()) : "null";
+			entries.add(stateStr + "=" + bitStr);
+		}
+		return entries.toArray(new String[0]);
 	}
 
 	/**
@@ -254,31 +307,147 @@ public class BitIOHelper {
 	}
 
 	/**
+	 * Map<BlockState, IBitBrush>를 ByteBuf로 쓰기
+	 */
+	public static void stateToBitMapToBytes(ByteBuf buffer, Map<BlockState, IBitBrush> stateToBitMap) {
+		if (stateToBitMap == null) {
+			buffer.writeInt(0);
+			return;
+		}
+		buffer.writeInt(stateToBitMap.size());
+		for (Map.Entry<BlockState, IBitBrush> entry : stateToBitMap.entrySet()) {
+			stateToBytes(buffer, entry.getKey());
+			IBitBrush bit = entry.getValue();
+			boolean hasBit = bit != null;
+			buffer.writeBoolean(hasBit);
+			if (hasBit) {
+				ItemStack bitStack = bit.getItemStack(1);
+				// Write item stack NBT
+				CompoundTag tag = new CompoundTag();
+				bitStack.save(tag);
+				byte[] bytes = new byte[0];
+				try {
+					bytes = compressObject(tag);
+				} catch (Exception e) {
+				}
+				buffer.writeInt(bytes.length);
+				buffer.writeBytes(bytes);
+			}
+		}
+	}
+
+	/**
+	 * ByteBuf에서 Map<BlockState, IBitBrush> 읽기
+	 */
+	public static Map<BlockState, IBitBrush> stateToBitMapFromBytes(ByteBuf buffer) {
+		Map<BlockState, IBitBrush> map = new HashMap<>();
+		int size = buffer.readInt();
+		IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.apiInstance;
+		for (int i = 0; i < size; i++) {
+			BlockState state = stateFromBytes(buffer);
+			boolean hasBit = buffer.readBoolean();
+			IBitBrush bit = null;
+			if (hasBit) {
+				int len = buffer.readInt();
+				byte[] bytes = new byte[len];
+				buffer.readBytes(bytes);
+				try {
+					CompoundTag tag = (CompoundTag) decompressObject(bytes);
+					ItemStack bitStack = ItemStack.of(tag);
+					if (api != null && !bitStack.isEmpty()) {
+						bit = api.createBrush(bitStack);
+					}
+				} catch (Exception e) {
+				}
+			}
+			if (state != null) {
+				map.put(state, bit);
+			}
+		}
+		return map;
+	}
+
+	/**
 	 * 문자열에서 BlockState 가져오기
+	 * Supports formats:
+	 * - "minecraft:stone" -> defaultBlockState
+	 * - "minecraft:stone:3" -> legacy meta format (converted to default state in 1.20.4)
+	 * - "minecraft:oak_log[axis=y]" -> modern property format
 	 */
 	public static BlockState getStateFromString(String stateString) {
 		if (stateString.isEmpty()) {
 			return null;
 		}
 
-		int meta = -1;
-		int i = stateString.lastIndexOf(":");
-		if (i >= 0 && i < stateString.length() - 1) {
-			try {
-				meta = Integer.parseInt(stateString.substring(i + 1));
-				stateString = stateString.substring(0, i);
-			} catch (NumberFormatException e) {
+		// Check for modern property format: "namespace:block[property=value,...]"
+		int propStart = stateString.indexOf('[');
+		int propEnd = stateString.lastIndexOf(']');
+		String blockId = stateString;
+		String properties = null;
+		
+		if (propStart > 0 && propEnd > propStart) {
+			blockId = stateString.substring(0, propStart);
+			properties = stateString.substring(propStart + 1, propEnd);
+		} else {
+			// Legacy meta format: "namespace:block:meta"
+			// Count colons to determine format
+			int firstColon = stateString.indexOf(':');
+			int lastColon = stateString.lastIndexOf(':');
+			if (firstColon != lastColon && lastColon > firstColon) {
+				// Has two colons, last part might be meta
+				try {
+					Integer.parseInt(stateString.substring(lastColon + 1));
+					// Successfully parsed as int, this is legacy meta format
+					blockId = stateString.substring(0, lastColon);
+					// Meta is ignored in 1.20.4+, defaultBlockState will be used
+				} catch (NumberFormatException e) {
+					// Not a number, use full string as block ID
+				}
 			}
 		}
 
-		ResourceLocation id = new ResourceLocation(stateString);
+		ResourceLocation id = new ResourceLocation(blockId);
 		Block block = BuiltInRegistries.BLOCK.get(id);
 		if (block == null || block == Blocks.AIR) {
 			return null;
 		}
 
-		// TODO: meta 처리 (1.20.4에서는 states 사용)
-		return block.defaultBlockState();
+		BlockState state = block.defaultBlockState();
+		
+		// Parse and apply modern property format
+		if (properties != null && !properties.isEmpty()) {
+			String[] propPairs = properties.split(",");
+			for (String pair : propPairs) {
+				String[] keyValue = pair.split("=");
+				if (keyValue.length == 2) {
+					String propName = keyValue[0].trim();
+					String propValue = keyValue[1].trim();
+					// Try to set the property on the state
+					for (net.minecraft.world.level.block.state.properties.Property<?> prop : state.getProperties()) {
+						if (prop.getName().equals(propName)) {
+							state = setPropertyValue(state, prop, propValue);
+							break;
+						}
+					}
+				}
+			}
+		}
+		
+		return state;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T extends Comparable<T>> BlockState setPropertyValue(BlockState state, 
+			net.minecraft.world.level.block.state.properties.Property<T> property, String value) {
+		try {
+			java.util.Optional<T> optValue = property.getValue(value);
+			if (optValue.isPresent()) {
+				return state.setValue(property, optValue.get());
+			}
+		} catch (Exception e) {
+			// Ignore invalid property values
+		}
+		return state;
 	}
 
 	/**
@@ -302,5 +471,139 @@ public class BitIOHelper {
 		boolean notNull = object != null;
 		buffer.writeBoolean(notNull);
 		return notNull;
+	}
+
+	/**
+	 * Read states from NBT into state map and state array
+	 */
+	public static void readStatesFromNBT(CompoundTag nbt, Map<BlockState, Integer> stateMap, BlockState[][][] stateArray) {
+		if (nbt == null) return;
+		
+		String key = "SavedStates";
+		if (!nbt.contains(key + 0)) {
+			// Initialize with air
+			BlockState airState = Blocks.AIR.defaultBlockState();
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						stateArray[x][y][z] = airState;
+					}
+				}
+			}
+			return;
+		}
+
+		int[] stateIDs = (int[]) readObjectFromNBT(nbt, key + 0);
+		if (stateIDs == null || stateIDs.length != 4096) {
+			BlockState airState = Blocks.AIR.defaultBlockState();
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						stateArray[x][y][z] = airState;
+					}
+				}
+			}
+			return;
+		}
+
+		int index = 0;
+		for (int x = 0; x < 16; x++) {
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					BlockState state = Block.stateById(stateIDs[index++]);
+					stateArray[x][y][z] = state;
+					if (!isAir(state)) {
+						stateMap.merge(state, 1, Integer::sum);
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Check if two sorted bit maps are identical
+	 */
+	public static boolean areSortedBitMapsIdentical(LinkedHashMap<?, ?> map1, LinkedHashMap<?, ?> map2) {
+		if (map1 == null && map2 == null) return true;
+		if (map1 == null || map2 == null) return false;
+		if (map1.size() != map2.size()) return false;
+
+		Iterator<?> it1 = map1.entrySet().iterator();
+		Iterator<?> it2 = map2.entrySet().iterator();
+
+		while (it1.hasNext() && it2.hasNext()) {
+			Map.Entry<?, ?> e1 = (Map.Entry<?, ?>) it1.next();
+			Map.Entry<?, ?> e2 = (Map.Entry<?, ?>) it2.next();
+
+			Object key1 = e1.getKey();
+			Object key2 = e2.getKey();
+			Object val1 = e1.getValue();
+			Object val2 = e2.getValue();
+
+			if (!Objects.equals(key1, key2)) return false;
+			
+			// Compare IBitBrush by state ID
+			if (val1 instanceof IBitBrush && val2 instanceof IBitBrush) {
+				if (((IBitBrush) val1).getStateID() != ((IBitBrush) val2).getStateID()) return false;
+			} else if (!Objects.equals(val1, val2)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Check if an ItemStack has bit maps in its NBT
+	 */
+	public static boolean hasBitMapsInNbt(ItemStack stack) {
+		if (stack.isEmpty() || !stack.hasTag()) return false;
+		CompoundTag nbt = stack.getTag();
+		return nbt.contains("StateToBitMapPermanent0") || nbt.contains("BlockToBitMapPermanent0");
+	}
+
+	/**
+	 * Clear all bit maps from NBT
+	 */
+	public static void clearAllBitMapsFromNbt(ItemStack stack) {
+		if (stack.isEmpty() || !stack.hasTag()) return;
+		CompoundTag nbt = stack.getTag();
+		for (int i = 0; i < 4; i++) {
+			nbt.remove("StateToBitMapPermanent" + i);
+			nbt.remove("BlockToBitMapPermanent" + i);
+		}
+	}
+
+	/**
+	 * Get model bit map from entry strings
+	 */
+	public static Map<BlockState, IBitBrush> getModelBitMapFromEntryStrings(String[] entryStrings) {
+		Map<BlockState, IBitBrush> map = new HashMap<>();
+		if (entryStrings == null) return map;
+
+		IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.apiInstance;
+		if (api == null) return map;
+
+		for (String entry : entryStrings) {
+			if (entry == null || entry.isEmpty()) continue;
+			int eqIndex = entry.indexOf('=');
+			if (eqIndex < 0) continue;
+
+			String stateStr = entry.substring(0, eqIndex);
+			String bitStr = entry.substring(eqIndex + 1);
+
+			BlockState state = getStateFromString(stateStr);
+			if (state == null || isAir(state)) continue;
+
+			try {
+				if (!"null".equals(bitStr)) {
+					int stateId = Integer.parseInt(bitStr);
+					IBitBrush brush = api.createBrushFromState(Block.stateById(stateId));
+					map.put(state, brush);
+				}
+			} catch (Exception e) {
+				// Ignore invalid entries
+			}
+		}
+		return map;
 	}
 }

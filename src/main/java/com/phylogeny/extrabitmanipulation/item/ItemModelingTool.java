@@ -7,6 +7,7 @@ import mod.chiselsandbits.api.IBitAccess;
 import mod.chiselsandbits.api.IBitBrush;
 
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
@@ -21,7 +22,9 @@ import net.minecraft.world.level.Level;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Modeling Tool - 모델링 도구
@@ -223,5 +226,145 @@ public class ItemModelingTool extends ItemBitToolBase {
 		tooltip.add(Component.literal("Shift+Right-click to copy").withStyle(ChatFormatting.DARK_GRAY));
 
 		addKeyInformation(tooltip, true);
+	}
+
+	/**
+	 * BitCount - 비트 브러시와 개수 쌍 저장 클래스
+	 * 
+	 * GUI에서 비트 매핑 정보를 표시할 때 사용됨
+	 */
+	public static class BitCount {
+		private IBitBrush bit;
+		private final int count;
+
+		public BitCount(IBitBrush bit, int count) {
+			this.bit = bit;
+			this.count = count;
+		}
+
+		public IBitBrush getBit() {
+			return bit;
+		}
+
+		public void setBit(IBitBrush bit) {
+			this.bit = bit;
+		}
+
+		public int getCount() {
+			return count;
+		}
+	}
+
+	/**
+	 * Map bits to states for model creation
+	 * Returns a list of error states that couldn't be mapped
+	 */
+	public List<BlockState> mapBitsToStates(IChiselAndBitsAPI api, 
+			com.phylogeny.extrabitmanipulation.config.ConfigReplacementBits replacementBitsUnchiselable,
+			com.phylogeny.extrabitmanipulation.config.ConfigReplacementBits replacementBitsInsufficient,
+			Map<Integer, Integer> inventoryBitCounts,
+			Map<BlockState, Integer> stateMap,
+			Map<BlockState, ArrayList<BitCount>> stateToBitCountArray,
+			Map<BlockState, IBitBrush> stateToBitMapPermanent,
+			Map<BlockState, IBitBrush> blockToBitMapPermanent,
+			Map<IBitBrush, Integer> bitMap,
+			boolean isCreative) {
+		
+		List<BlockState> errorStates = new ArrayList<>();
+		
+		for (Map.Entry<BlockState, Integer> entry : stateMap.entrySet()) {
+			BlockState state = entry.getKey();
+			int count = entry.getValue();
+			
+			// Try to find a mapping for this state
+			IBitBrush bit = null;
+			
+			// Check permanent state map first
+			if (stateToBitMapPermanent.containsKey(state)) {
+				bit = stateToBitMapPermanent.get(state);
+			} 
+			// Then check permanent block map
+			else if (blockToBitMapPermanent.containsKey(state.getBlock().defaultBlockState())) {
+				bit = blockToBitMapPermanent.get(state.getBlock().defaultBlockState());
+			}
+			// Try to create bit from state
+			else {
+				try {
+					bit = api.createBrushFromState(state);
+				} catch (Exception e) {
+					// State cannot be chiseled
+				}
+			}
+			
+			// If no bit found, use replacement
+			if (bit == null) {
+				try {
+					bit = api.createBrushFromState(replacementBitsUnchiselable.getDefaultReplacementBit().defaultBlockState());
+				} catch (Exception e) {
+					errorStates.add(state);
+					continue;
+				}
+			}
+			
+			// Check inventory for bits (unless creative)
+			if (!isCreative) {
+				int available = inventoryBitCounts.getOrDefault(bit.getStateID(), 0);
+				if (available < count) {
+					// Not enough bits - try replacement
+					try {
+						bit = api.createBrushFromState(replacementBitsInsufficient.getDefaultReplacementBit().defaultBlockState());
+					} catch (Exception e) {
+						// Use what we have
+					}
+				}
+			}
+			
+			// Add to bit count array
+			ArrayList<BitCount> bitCountArray = stateToBitCountArray.computeIfAbsent(state, k -> new ArrayList<>());
+			bitCountArray.add(new BitCount(bit, count));
+			
+			// Track total bits needed
+			bitMap.merge(bit, count, Integer::sum);
+		}
+		
+		return errorStates;
+	}
+
+	/**
+	 * Create the model from state array and bit count mappings
+	 * @return true if model was created successfully
+	 */
+	public boolean createModel(Level level, Player player, ItemStack stack,
+			BlockState[][][] stateArray,
+			Map<BlockState, ArrayList<BitCount>> stateToBitCountArray,
+			IBitAccess bitAccess) {
+		
+		if (bitAccess == null) return false;
+		
+		try {
+			for (int x = 0; x < 16; x++) {
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						BlockState state = stateArray[x][y][z];
+						ArrayList<BitCount> bitCountArray = stateToBitCountArray.get(state);
+						
+						if (bitCountArray != null && !bitCountArray.isEmpty()) {
+							// Use the first bit in the array
+							IBitBrush bit = bitCountArray.get(0).getBit();
+							if (bit != null) {
+								try {
+									bitAccess.setBitAt(x, y, z, bit);
+								} catch (Exception e) {
+									// SpaceOccupied or other error
+								}
+							}
+						}
+					}
+				}
+			}
+			return true;
+		} catch (Exception e) {
+			return false;
+		}
 	}
 }

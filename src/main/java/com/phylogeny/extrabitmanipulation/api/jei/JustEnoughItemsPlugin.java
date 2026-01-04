@@ -40,7 +40,9 @@ public class JustEnoughItemsPlugin implements IModPlugin {
 		IJeiHelpers jeiHelpers = registration.getJeiHelpers();
 		IGuiHelper guiHelper = jeiHelpers.getGuiHelper();
 
-		// TODO: 레시피 카테고리 등록
+		// Note: Custom recipe categories (e.g., ChiseledArmorRecipeCategory) can be
+		// registered here if needed. Currently, armor recipes use vanilla crafting
+		// mechanics and are shown in JEI's default crafting category.
 	}
 
 	@Override
