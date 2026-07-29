@@ -10,14 +10,3 @@ pluginManagement {
 }
 
 rootProject.name = 'ExtraBitManipulation'
-
-def chiselsAndBits = file(providers.gradleProperty('chisels_and_bits_dir').orElse('../ChiselsAndBits').get())
-if (!new File(chiselsAndBits, 'settings.gradle').isFile()) {
-	throw new GradleException("Clone https://github.com/westernbear/ChiselsAndBits at ${chiselsAndBits} and check out commit 69863868cdfebec57dc5c5d0761b3f8a32d89bdb")
-}
-
-includeBuild(chiselsAndBits) {
-	dependencySubstitution {
-		substitute module('mod.chiselsandbits:chiselsandbits') using project(':')
-	}
-}

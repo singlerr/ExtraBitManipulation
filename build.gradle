@@ -29,6 +29,10 @@ repositories {
 		url = 'https://maven.fabricmc.net/'
 	}
 	maven {
+		name = 'JitPack'
+		url = 'https://jitpack.io'
+	}
+	maven {
 		name = 'Fzzy Config'
 		url = 'https://maven.fzzyhmstrs.me/'
 	}
@@ -47,7 +51,7 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-	implementation "mod.chiselsandbits:chiselsandbits:${project.chisels_and_bits_version}"
+	implementation "com.github.westernbear:ChiselsAndBits:${project.chisels_and_bits_version}"
 	implementation("me.fzzyhmstrs:fzzy_config:${project.fzzy_config_version}") {
 		exclude group: 'com.terraformersmc', module: 'modmenu'
 	}
@@ -78,6 +82,7 @@ tasks.withType(Test).configureEach {
 
 java {
 	withSourcesJar()
+	withJavadocJar()
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
 }

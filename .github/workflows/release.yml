@@ -17,13 +17,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Checkout Chisels & Bits
-        uses: actions/checkout@v5
-        with:
-          repository: westernbear/ChiselsAndBits
-          ref: 69863868cdfebec57dc5c5d0761b3f8a32d89bdb
-          path: ChiselsAndBits
-
       - name: Set up Java 25
         uses: actions/setup-java@v5
         with:
@@ -40,7 +33,7 @@ jobs:
           test "$GITHUB_REF_NAME" = "$expected"
 
       - name: Test and build
-        run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -Pchisels_and_bits_dir=ChiselsAndBits runClientGameTest build --no-daemon --stacktrace
+        run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest build --no-daemon --stacktrace
 
       - name: Create GitHub release
         env:
