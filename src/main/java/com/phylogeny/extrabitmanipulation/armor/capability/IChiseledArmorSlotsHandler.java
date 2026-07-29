@@ -1,26 +1,20 @@
 package com.phylogeny.extrabitmanipulation.armor.capability;
 
 import com.phylogeny.extrabitmanipulation.armor.ModelPartConcealer;
+import net.fabricmc.fabric.api.transfer.v1.item.ContainerStorage;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
 
-import net.minecraft.client.model.ModelBiped;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraftforge.items.IItemHandlerModifiable;
+public interface IChiseledArmorSlotsHandler extends Container {
+    ContainerStorage transferStorage();
 
-public interface IChiseledArmorSlotsHandler extends IItemHandlerModifiable
-{
-	void syncAllSlots(EntityPlayer player);
-	
-	void markAllSlotsDirty();
-	
-	void markSlotDirty(int index);
-	
-	void onContentsChanged(int slot);
-	
-	boolean hasArmor();
-	
-	boolean hasArmorSet(int indexSet);
-	
-	boolean hasArmorType(int indexType);
-	
-	ModelPartConcealer getAndApplyModelPartConcealer(ModelBiped model);
+    boolean isItemValid(int slot, ItemStack stack);
+
+    boolean hasArmor();
+
+    boolean hasArmorSet(int indexSet);
+
+    boolean hasArmorType(int indexType);
+
+    ModelPartConcealer getModelPartConcealer();
 }

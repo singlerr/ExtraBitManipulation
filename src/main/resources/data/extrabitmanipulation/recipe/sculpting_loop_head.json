@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "group": "extrabitmanipulation",
+  "pattern": [" D ", "D D", " D "],
+  "key": {
+    "D": "#c:nuggets/diamond"
+  },
+  "result": {
+    "count": 1,
+    "id": "extrabitmanipulation:sculpting_loop_head"
+  }
+}

@@ -17,8 +17,8 @@ import com.phylogeny.extrabitmanipulation.init.ModelRegistration.ArmorModelRende
 import com.phylogeny.extrabitmanipulation.packet.PacketThrowBit.BitBagBitSelectionMode;
 
 import mod.chiselsandbits.api.IBitBrush;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.item.Item;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.state.BlockState;
 
 public class Configs
 {
@@ -54,8 +54,8 @@ public class Configs
 		public static ConfigBitToolSettingBoolean modelGuiOpen;
 		public static String[] modelBlockToBitMapEntryStrings;
 		public static String[] modelStateToBitMapEntryStrings;
-		public static Map<IBlockState, IBitBrush> modelBlockToBitMap;
-		public static Map<IBlockState, IBitBrush> modelStateToBitMap;
+		public static Map<BlockState, IBitBrush> modelBlockToBitMap;
+		public static Map<BlockState, IBitBrush> modelStateToBitMap;
 		
 	//SCULPTING TOOL SETTINGS
 		public static boolean displayNameDiameter;

@@ -1,47 +1,37 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import javax.annotation.Nullable;
-
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+public class PacketSetArmorMovingPart extends PacketArmorSlotInt {
+    public static final CustomPacketPayload.Type<PacketSetArmorMovingPart> TYPE = type("set_armor_moving_part");
+    public static final StreamCodec<RegistryFriendlyByteBuf, PacketSetArmorMovingPart> STREAM_CODEC =
+            CustomPacketPayload.codec(PacketSetArmorMovingPart::write, PacketSetArmorMovingPart::new);
 
-public class PacketSetArmorMovingPart extends PacketArmorSlotInt
-{
-	public PacketSetArmorMovingPart() {}
-	
-	public PacketSetArmorMovingPart(int partIndex, @Nullable ArmorType armorType, int indexArmorSet)
-	{
-		super(armorType, indexArmorSet, partIndex);
-	}
-	
-	public static class Handler implements IMessageHandler<PacketSetArmorMovingPart, IMessage>
-	{
-		@Override
-		public IMessage onMessage(final PacketSetArmorMovingPart message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = getArmorStack(player, message);
-					if (!stack.isEmpty())
-						BitToolSettingsHelper.setArmorMovingPart(player, stack, message.value, null, message.armorType, 0);
-				}
-			});
-			return null;
-		}
-		
-	}
-	
+    public PacketSetArmorMovingPart(int partIndex, ArmorType armorType, int armorSet) {
+        super(armorType, armorSet, partIndex);
+    }
+
+    private PacketSetArmorMovingPart(FriendlyByteBuf buffer) {
+        super(buffer);
+    }
+
+    @Override
+    public void server(ServerPlayer player) {
+        ItemStack stack = armorStack(player);
+        if (!stack.isEmpty()) {
+            BitToolSettingsHelper.setArmorMovingPart(player, stack, value, null, armorType, armorSet);
+        }
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
 }

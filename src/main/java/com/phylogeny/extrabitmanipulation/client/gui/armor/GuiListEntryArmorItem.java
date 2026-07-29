@@ -1,88 +1,78 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.OpenGlHelper;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.item.ItemStack;
-
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.armor.ArmorItem;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.packet.PacketCursorStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.world.item.ItemStack;
 
-public class GuiListEntryArmorItem extends GuiListEntryChiseledArmor<ArmorItem>
+public final class GuiListEntryArmorItem extends GuiListEntryChiseledArmor<ArmorItem>
 {
 	private boolean slotHovered;
-	
-	public GuiListEntryArmorItem(GuiListChiseledArmor<ArmorItem> listChiseledArmor, ArmorItem armorItem)
+
+	public GuiListEntryArmorItem(GuiListChiseledArmor<ArmorItem> list, ArmorItem armorItem)
 	{
-		super(listChiseledArmor, armorItem);
+		super(list, armorItem);
 	}
-	
+
 	@Override
-	public void drawEntry(int slotIndex, int x, int y, int listWidth, int slotHeight, int mouseX, int mouseY, boolean isSelected, float partialTicks)
+	public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
+			boolean hovered, float partialTick)
 	{
-		slotHovered = mouseX > x + 4 && mouseX < x + 23 && mouseY > y && mouseY < y + 19;
-		x += 5;
-		y += 1;
-		RenderHelper.enableGUIStandardItemLighting();
-		OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
-		ClientHelper.bindTexture(GuiChiseledArmor.TEXTURE_GUI);
-		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-		GlStateManager.disableLighting();
-		Gui.drawModalRectWithCustomSizedTexture(x, y, 0, 230, 18, 18, 512, 512);
-		mc.fontRenderer.drawString("" + (slotIndex + 1), x + 21, y + 5, -1);
-	}
-	
-	@Override
-	public boolean mousePressed(int slotIndex, int mouseX, int mouseY, int mouseEvent, int relativeX, int relativeY)
-	{
-		super.mousePressed(slotIndex, mouseX, mouseY, mouseEvent, relativeX, relativeY);
-		if (slotClicked(relativeX, relativeY))
+		int x = getContentX();
+		int y = getContentY();
+		slotHovered = overSlot(mouseX, mouseY);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, GuiChiseledArmor.TEXTURE_GUI,
+				x + 5, y + 1, 0, 230, 18, 18, 512, 512);
+		ItemStack stack = getStack();
+		if (!stack.isEmpty())
 		{
-			ItemStack stack = mc.player.inventory.getItemStack();
-			if (stack.isEmpty() && mouseEvent == 2 && mc.player.capabilities.isCreativeMode)
-			{
-				ItemStack stack2 = entryObject.getStack().copy();
-				if (!stack2.isEmpty())
-				{
-					mc.player.inventory.setItemStack(stack2);
-					ExtraBitManipulation.packetNetwork.sendToServer(new PacketCursorStack(stack2));
-				}
-			}
-			else if (!stack.isEmpty() || GuiScreen.isShiftKeyDown())
-			{
-				ItemStack stack2;
-				if (stack.isEmpty())
-				{
-					stack2 = ItemStack.EMPTY;
-				}
-				else
-				{
-					stack2 = stack.copy();
-					stack2.setCount(1);
-				}
-				listChiseledArmor.guiChiseledArmor.modifyArmorItemListData(slotIndex,  stack2);
-			}
+			graphics.item(stack, x + 6, y + 2);
+			graphics.itemDecorations(minecraft.font, stack, x + 6, y + 2);
 		}
-		return false;
+		int index = listChiseledArmor.children().indexOf(this);
+		graphics.text(minecraft.font, Integer.toString(index + 1), x + 26, y + 6, 0xFFFFFFFF);
 	}
-	
-	private boolean slotClicked(int relativeX, int relativeY)
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick)
 	{
-		return relativeX > 4 && relativeX < 23 && relativeY > 0 && relativeY < 19;
+		super.mouseClicked(event, doubleClick);
+		if (!overSlot(event.x(), event.y()))
+			return false;
+
+		GuiChiseledArmor screen = listChiseledArmor.guiChiseledArmor;
+		ItemStack carried = screen.getCarriedStack();
+		if (carried.isEmpty() && event.button() == 2 && screen.isCreative())
+		{
+			ItemStack picked = entryObject.getStack().copy();
+			if (!picked.isEmpty())
+				screen.setCarriedStack(picked);
+			return true;
+		}
+		if (!carried.isEmpty() || event.hasShiftDown())
+		{
+			ItemStack replacement = carried.isEmpty() ? ItemStack.EMPTY : carried.copyWithCount(1);
+			screen.modifyArmorItemListData(listChiseledArmor.children().indexOf(this), replacement);
+			return true;
+		}
+		return true;
 	}
-	
+
+	private boolean overSlot(double mouseX, double mouseY)
+	{
+		int x = getContentX();
+		int y = getContentY();
+		return mouseX > x + 4 && mouseX < x + 23 && mouseY > y && mouseY < y + 19;
+	}
+
 	public boolean isSlotHovered()
 	{
 		return slotHovered;
 	}
-	
+
 	public ItemStack getStack()
 	{
 		return entryObject.getStack();
 	}
-	
 }

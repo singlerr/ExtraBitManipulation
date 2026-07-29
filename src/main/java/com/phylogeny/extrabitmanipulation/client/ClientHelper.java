@@ -1,86 +1,139 @@
 package com.phylogeny.extrabitmanipulation.client;
 
+import com.phylogeny.extrabitmanipulation.mixin.client.ChatComponentAccessor;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.particle.IParticleFactory;
-import net.minecraft.client.renderer.BlockModelShapes;
-import net.minecraft.client.renderer.RenderItem;
-import net.minecraft.client.renderer.color.ItemColors;
-import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.text.TextComponentString;
-import net.minecraft.world.World;
+import net.minecraft.client.color.block.BlockColors;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.HitResult;
 
-public class ClientHelper
+@Environment(EnvType.CLIENT)
+public final class ClientHelper
 {
-	
-	private static Minecraft getMinecraft()
+	private static final int TOOL_MESSAGE_ID = 627250;
+	private static Component lastToolMessage;
+	private static Identifier boundTexture;
+
+	private ClientHelper() {}
+
+	private static Minecraft minecraft()
 	{
-		return Minecraft.getMinecraft();
+		return Minecraft.getInstance();
 	}
-	
-	public static IThreadListener getThreadListener()
+
+	public static Minecraft getThreadListener()
 	{
-		return getMinecraft();
+		return minecraft();
 	}
-	
-	public static World getWorld()
+
+	public static ClientLevel getWorld()
 	{
-		return getMinecraft().world;
+		return minecraft().level;
 	}
-	
-	public static EntityPlayer getPlayer()
+
+	public static LocalPlayer getPlayer()
 	{
-		return getMinecraft().player;
+		return minecraft().player;
 	}
-	
+
 	public static ItemStack getHeldItemMainhand()
 	{
-		return getPlayer().getHeldItemMainhand();
+		LocalPlayer player = getPlayer();
+		return player == null ? ItemStack.EMPTY : player.getMainHandItem();
 	}
-	
-	public static RayTraceResult getObjectMouseOver()
+
+	public static HitResult getObjectMouseOver()
 	{
-		return getMinecraft().objectMouseOver;
+		return minecraft().hitResult;
 	}
-	
-	public static void spawnParticle(World worldIn, Vec3d particlePos, IParticleFactory particleFactory)
+
+	public static void spawnParticle(Particle particle)
 	{
-		getMinecraft().effectRenderer.addEffect(particleFactory.createParticle(0, worldIn, particlePos.x, particlePos.y, particlePos.z, 0, 0, 0));
+		if (particle != null)
+			minecraft().particleEngine.add(particle);
 	}
-	
+
+	/** Replaces the previous EBM tool-status line instead of filling the chat history. */
 	public static void printChatMessageWithDeletion(String text)
 	{
-		Minecraft.getMinecraft().ingameGUI.getChatGUI().printChatMessageWithOptionalDeletion(new TextComponentString(text), 627250);
+		ChatComponent chat = minecraft().gui.hud.getChat();
+		ChatComponentAccessor access = (ChatComponentAccessor) chat;
+		if (lastToolMessage != null)
+		{
+			access.extrabitmanipulation$getAllMessages().removeIf(message -> message.content() == lastToolMessage);
+			access.extrabitmanipulation$refreshTrimmedMessages();
+		}
+		lastToolMessage = Component.literal(text).withStyle(style ->
+				style.withInsertion("extrabitmanipulation:" + TOOL_MESSAGE_ID));
+		chat.addClientSystemMessage(lastToolMessage);
 	}
-	
-	public static void bindTexture(ResourceLocation resource)
+
+	/**
+	 * Keeps the legacy bind-then-draw helper contract while 26.2 render extraction passes the
+	 * identifier to the render state rather than mutating global GL texture state.
+	 */
+	public static void bindTexture(Identifier resource)
 	{
-		getMinecraft().getTextureManager().bindTexture(resource);
+		minecraft().getTextureManager().getTexture(resource);
+		boundTexture = resource;
 	}
-	
-	public static RenderItem getRenderItem()
+
+	public static Identifier getBoundTexture()
 	{
-		return getMinecraft().getRenderItem();
+		return boundTexture;
 	}
-	
-	public static RenderManager getRenderManager()
+
+	public static ItemModelResolver getItemModelResolver()
 	{
-		return getMinecraft().getRenderManager();
+		return minecraft().getItemModelResolver();
 	}
-	
-	public static BlockModelShapes getBlockModelShapes()
+
+	/** Legacy name retained for callers being ported from RenderItem. */
+	public static ItemModelResolver getRenderItem()
 	{
-		return getMinecraft().getBlockRendererDispatcher().getBlockModelShapes();
+		return getItemModelResolver();
 	}
-	
-	public static ItemColors getItemColors()
+
+	public static EntityRenderDispatcher getRenderManager()
 	{
-		return getMinecraft().getItemColors();
+		return minecraft().getEntityRenderDispatcher();
 	}
-	
+
+	public static EntityRenderDispatcher getEntityRenderDispatcher()
+	{
+		return getRenderManager();
+	}
+
+	public static BlockStateModelSet getBlockModelShapes()
+	{
+		return minecraft().getModelManager().getBlockStateModelSet();
+	}
+
+	public static BlockColors getBlockColors()
+	{
+		return minecraft().getBlockColors();
+	}
+
+	public static void playSound(SoundEvent sound)
+	{
+		minecraft().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0F));
+	}
+
+	static void clearTransientState()
+	{
+		lastToolMessage = null;
+		boundTexture = null;
+	}
 }

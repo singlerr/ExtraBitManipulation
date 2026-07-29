@@ -1,15 +1,20 @@
 package com.phylogeny.extrabitmanipulation.config;
 
 import io.netty.buffer.ByteBuf;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
+import net.minecraft.network.FriendlyByteBuf;
 
+/** Replacement order used when a modeling operation cannot use the requested bit. */
 public class ConfigReplacementBits
 {
 	private ConfigBitStack defaultReplacementBit;
-	private boolean useDefaultReplacementBit, useAnyBitsAsReplacements, useAirAsReplacement;
-	
-	public ConfigReplacementBits() {}
-	
+	private boolean useDefaultReplacementBit;
+	private boolean useAnyBitsAsReplacements;
+	private boolean useAirAsReplacement;
+
+	public ConfigReplacementBits()
+	{
+	}
+
 	public ConfigReplacementBits(ConfigBitStack defaultReplacementBit, boolean useDefaultReplacementBit,
 			boolean useAnyBitsAsReplacements, boolean useAirAsReplacement)
 	{
@@ -18,46 +23,49 @@ public class ConfigReplacementBits
 		this.useAnyBitsAsReplacements = useAnyBitsAsReplacements;
 		this.useAirAsReplacement = useAirAsReplacement;
 	}
-	
+
 	public void toBytes(ByteBuf buffer)
 	{
-		ByteBufUtils.writeItemStack(buffer, defaultReplacementBit.getDefaultValue());
-		buffer.writeBoolean(useDefaultReplacementBit);
-		buffer.writeBoolean(useAnyBitsAsReplacements);
-		buffer.writeBoolean(useAirAsReplacement);
+		FriendlyByteBuf friendlyBuffer = new FriendlyByteBuf(buffer);
+		friendlyBuffer.writeUtf(defaultReplacementBit.getConfiguredValueState());
+		friendlyBuffer.writeBoolean(useDefaultReplacementBit);
+		friendlyBuffer.writeBoolean(useAnyBitsAsReplacements);
+		friendlyBuffer.writeBoolean(useAirAsReplacement);
 	}
-	
+
 	public void fromBytes(ByteBuf buffer)
 	{
-		defaultReplacementBit = new ConfigBitStack(ByteBufUtils.readItemStack(buffer));
-		useDefaultReplacementBit = buffer.readBoolean();
-		useAnyBitsAsReplacements = buffer.readBoolean();
-		useAirAsReplacement = buffer.readBoolean();
+		FriendlyByteBuf friendlyBuffer = new FriendlyByteBuf(buffer);
+		String state = friendlyBuffer.readUtf();
+		defaultReplacementBit = new ConfigBitStack("", false, false, state, "minecraft:redstone_block", state);
+		defaultReplacementBit.init();
+		useDefaultReplacementBit = friendlyBuffer.readBoolean();
+		useAnyBitsAsReplacements = friendlyBuffer.readBoolean();
+		useAirAsReplacement = friendlyBuffer.readBoolean();
 	}
-	
+
 	public void initDefaultReplacementBit()
 	{
 		defaultReplacementBit.init();
 	}
-	
+
 	public ConfigBitStack getDefaultReplacementBit()
 	{
 		return defaultReplacementBit;
 	}
-	
+
 	public boolean useDefaultReplacementBit()
 	{
 		return useDefaultReplacementBit;
 	}
-	
+
 	public boolean useAnyBitsAsReplacements()
 	{
 		return useAnyBitsAsReplacements;
 	}
-	
+
 	public boolean useAirAsReplacement()
 	{
 		return useAirAsReplacement;
 	}
-	
 }

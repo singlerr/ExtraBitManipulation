@@ -1,42 +1,53 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import com.phylogeny.extrabitmanipulation.network.ModPacket;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.phys.Vec3;
 
-public abstract class PacketBlockInteraction implements IMessage
+public abstract class PacketBlockInteraction extends ModPacket
 {
 	protected BlockPos pos;
-	protected EnumFacing side;
-	protected Vec3d hit;
-	
-	public PacketBlockInteraction() {}
-	
-	public PacketBlockInteraction(BlockPos pos, EnumFacing side, Vec3d hit)
+	protected Direction side;
+	protected Vec3 hit;
+
+	protected PacketBlockInteraction()
+	{
+	}
+
+	protected PacketBlockInteraction(BlockPos pos, Direction side, Vec3 hit)
 	{
 		this.pos = pos;
 		this.side = side;
 		this.hit = hit;
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	protected PacketBlockInteraction(FriendlyByteBuf buffer)
 	{
-		buffer.writeLong(pos.toLong());
-		buffer.writeInt(side.ordinal());
+		readBlockInteraction(buffer);
+	}
+
+	@Override
+	public void write(FriendlyByteBuf buffer)
+	{
+		buffer.writeBlockPos(pos);
+		buffer.writeEnum(side);
 		buffer.writeDouble(hit.x);
 		buffer.writeDouble(hit.y);
 		buffer.writeDouble(hit.z);
 	}
-	
+
 	@Override
-	public void fromBytes(ByteBuf buffer)
+	public void read(FriendlyByteBuf buffer)
 	{
-		pos = BlockPos.fromLong(buffer.readLong());
-		side = EnumFacing.getFront(buffer.readInt());
-		hit = new Vec3d(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+		readBlockInteraction(buffer);
 	}
-	
+
+	private void readBlockInteraction(FriendlyByteBuf buffer)
+	{
+		pos = buffer.readBlockPos();
+		side = buffer.readEnum(Direction.class);
+		hit = new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+	}
 }

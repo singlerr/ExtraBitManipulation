@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "extrabitmanipulation",
+  "ingredients": ["minecraft:diamond"],
+  "result": {
+    "count": 9,
+    "id": "extrabitmanipulation:diamond_nugget"
+  }
+}

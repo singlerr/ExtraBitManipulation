@@ -1,13 +1,7 @@
 {
-	"forge_marker": 1,
-	"defaults": {
-		"model": "minecraft:cube_all",
-		"textures": {
-			"all": "extrabitmanipulation:blocks/bodypart_template"
-		}
-	},
-	"variants": {
-		"normal": [ { } ],
-		"inventory": [ { } ]
-	}
+  "variants": {
+    "": {
+      "model": "extrabitmanipulation:block/bodypart_template"
+    }
+  }
 }

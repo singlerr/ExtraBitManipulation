@@ -1,72 +1,64 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import com.phylogeny.extrabitmanipulation.network.ModPacket;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.entity.EntityBit;
-
-public class PacketPlaceEntityBit implements IMessage
+public final class PacketPlaceEntityBit extends ModPacket
 {
-	private ItemStack bitStack;
-	private BlockPos pos;
-	private Vec3d hitVec;
-	private EnumFacing sideHit;
-	
-	public PacketPlaceEntityBit() {}
-	
-	public PacketPlaceEntityBit(ItemStack bitStack, BlockPos pos, RayTraceResult result)
+	public static final CustomPacketPayload.Type<PacketPlaceEntityBit> TYPE = type("place_entity_bit");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketPlaceEntityBit> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketPlaceEntityBit::write, PacketPlaceEntityBit::new);
+
+	ItemStack bitStack;
+	BlockPos pos;
+	Vec3 hitVec;
+	Direction sideHit;
+
+	public PacketPlaceEntityBit(ItemStack bitStack, BlockPos pos, BlockHitResult result)
 	{
-		this.bitStack = bitStack;
+		this.bitStack = bitStack.copyWithCount(1);
 		this.pos = pos;
-		this.hitVec = result.hitVec;
-		this.sideHit = result.sideHit;
+		hitVec = result.getLocation();
+		sideHit = result.getDirection();
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	private PacketPlaceEntityBit(FriendlyByteBuf buffer)
 	{
-		ByteBufUtils.writeItemStack(buffer, bitStack);
-		buffer.writeLong(pos.toLong());
+		read(buffer);
+	}
+
+	@Override
+	public void write(FriendlyByteBuf buffer)
+	{
+		ItemStack.OPTIONAL_STREAM_CODEC.encode((RegistryFriendlyByteBuf)buffer, bitStack);
+		buffer.writeBlockPos(pos);
 		buffer.writeDouble(hitVec.x);
 		buffer.writeDouble(hitVec.y);
 		buffer.writeDouble(hitVec.z);
-		buffer.writeInt(sideHit.ordinal());
+		buffer.writeEnum(sideHit);
 	}
-	
+
 	@Override
-	public void fromBytes(ByteBuf buffer)
+	public void read(FriendlyByteBuf buffer)
 	{
-		bitStack = ByteBufUtils.readItemStack(buffer);
-		pos = BlockPos.fromLong(buffer.readLong());
-		hitVec = new Vec3d(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
-		sideHit = EnumFacing.getFront(buffer.readInt());
+		bitStack = ItemStack.OPTIONAL_STREAM_CODEC.decode((RegistryFriendlyByteBuf)buffer);
+		pos = buffer.readBlockPos();
+		hitVec = new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+		sideHit = buffer.readEnum(Direction.class);
 	}
-	
-	public static class Handler implements IMessageHandler<PacketPlaceEntityBit, IMessage>
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
 	{
-		@Override
-		public IMessage onMessage(final PacketPlaceEntityBit message, final MessageContext ctx)
-		{
-			ClientHelper.getThreadListener().addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityBit.placeBit(ClientHelper.getWorld(), message.bitStack, message.pos, message.hitVec, message.sideHit, false);
-				}
-			});
-			return null;
-		}
-		
+		return TYPE;
 	}
-	
+
 }

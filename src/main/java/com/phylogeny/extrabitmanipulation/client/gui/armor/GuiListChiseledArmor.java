@@ -1,248 +1,144 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-import java.util.List;
-
-import javax.annotation.Nullable;
-
-import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.GuiListExtended;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.util.math.MathHelper;
-
-import org.lwjgl.opengl.GL11;
-
-import com.google.common.collect.Lists;
 import com.phylogeny.extrabitmanipulation.armor.DataChiseledArmorPiece;
-import com.phylogeny.extrabitmanipulation.client.GuiHelper;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import org.jetbrains.annotations.Nullable;
 
-public class GuiListChiseledArmor<E> extends GuiListExtended
+public class GuiListChiseledArmor<E> extends ObjectSelectionList<GuiListEntryChiseledArmor<E>>
 {
 	protected final GuiChiseledArmor guiChiseledArmor;
-	protected final List<GuiListEntryChiseledArmor<E>> entries = Lists.<GuiListEntryChiseledArmor<E>>newArrayList();
-	protected DataChiseledArmorPiece armorPiece;
-	private int selectedIndex = 0;
-	private boolean drawEntries;
-	
+	protected final List<GuiListEntryChiseledArmor<E>> entries = new ArrayList<>();
+	protected final DataChiseledArmorPiece armorPiece;
+	private int selectedIndex;
+	private boolean drawEntries = true;
+
 	public GuiListChiseledArmor(GuiChiseledArmor guiChiseledArmor, int height,
-			int top, int bottom, int slotHeight, int offsetX, int listWidth, DataChiseledArmorPiece armorPiece)
+			int top, int bottom, int slotHeight, int offsetX, int listWidth,
+			@Nullable DataChiseledArmorPiece armorPiece)
 	{
-		super(guiChiseledArmor.mc, 150, height, top, bottom, slotHeight);
+		super(Minecraft.getInstance(), listWidth, bottom - top, top, slotHeight);
 		this.guiChiseledArmor = guiChiseledArmor;
-		drawEntries = true;
-		headerPadding -= 1;
-		left = guiChiseledArmor.getGuiLeft() + offsetX;
-		right = left + listWidth;
 		this.armorPiece = armorPiece;
+		setX(guiChiseledArmor.getGuiLeft() + offsetX);
+		centerListVertically = false;
 	}
-	
+
 	public void refreshList()
 	{
 		entries.clear();
+		clearEntries();
 	}
-	
+
+	protected void addListEntry(GuiListEntryChiseledArmor<E> entry)
+	{
+		entries.add(entry);
+		addEntry(entry);
+	}
+
 	public void setDrawEntries(boolean drawEntries)
 	{
 		this.drawEntries = drawEntries;
 	}
-	
+
 	@Override
-	public boolean mouseClicked(int mouseX, int mouseY, int mouseEvent)
+	public boolean keyPressed(KeyEvent event)
 	{
-		if (!isMouseYWithinSlotBounds(mouseY))
-			return false;
-		
-		int i = getSlotIndexFromScreenCoords(mouseX, mouseY);
-		if (i < 0)
-			return false;
-		
-		if (getListEntry(i).mousePressed(i, mouseX, mouseY, mouseEvent, mouseX - left,
-				mouseY - top + getAmountScrolled() - i * slotHeight - headerPadding - 1))
-		{
-			setEnabled(false);
-			return true;
-		}
-		return false;
+		GuiListEntryChiseledArmor<E> selected = getSelectedListEntry();
+		return selected != null && selected.keyPressed(event) || super.keyPressed(event);
 	}
-	
+
 	@Override
-	public boolean mouseReleased(int mouseX, int mouseY, int mouseEvent)
+	public boolean charTyped(CharacterEvent event)
 	{
-		int relativeX = mouseX - left;
-		int relativeY = mouseY - top + getAmountScrolled() - headerPadding - 1;
-		for (int i = 0; i < getSize(); ++i)
-			getListEntry(i).mouseReleased(i, mouseX, mouseY, mouseEvent, relativeX, relativeY - i * slotHeight);
-		
-		setEnabled(true);
-		return false;
+		GuiListEntryChiseledArmor<E> selected = getSelectedListEntry();
+		return selected != null && selected.charTyped(event) || super.charTyped(event);
 	}
-	
+
 	@Override
-	public int getSlotIndexFromScreenCoords(int posX, int posY)
+	protected void extractListItems(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)
 	{
-		int y = posY - top - headerPadding + (int)amountScrolled - 1;
-		int index = y / slotHeight;
-		return posX < getScrollBarX() && posX >= left && posX <= left + getListWidth() && y >= 0 && index >= 0 && index < getSize() ? index : -1;
-	}
-	
-	public void updateScreen()
-	{
-		for (int i = 0; i < getSize(); i++)
-			entries.get(i).updateScreen(isSelected(i));
-	}
-	
-	public void keyTyped(char typedChar, int keyCode)
-	{
-		GuiListEntryChiseledArmor<E> selectedEntry = getSelectedListEntry();
-		if (selectedEntry != null)
-			selectedEntry.keyTyped(typedChar, keyCode);
-	}
-	
-	public void drawScreen(int mouseXIn, int mouseYIn)
-	{
-		if (!visible)
-			return;
-		
-		mouseX = mouseXIn;
-		mouseY = mouseYIn;
-		drawBackground();
-		int i = getScrollBarX();
-		int j = i + 6;
-		bindAmountScrolled();
-		GlStateManager.disableLighting();
-		GlStateManager.disableFog();
-		Tessellator tessellator = Tessellator.getInstance();
-		BufferBuilder buffer = tessellator.getBuffer();
-		int k = left;
-		int l = top + 2 - (int) amountScrolled;
-		
-		if (hasListHeader)
-			drawListHeader(k, l, tessellator);
-		
-		int top = this.top + headerPadding + 1;
 		if (drawEntries)
-		{
-			GuiHelper.glScissor(left, top, getListWidth() + 5, bottom - top);
-			drawSelectionBox(k, l, mouseXIn, mouseYIn, 0);
-			GuiHelper.glScissorDisable();
-		}
-		GlStateManager.disableDepth();
-		GlStateManager.enableBlend();
-		GlStateManager.tryBlendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-				GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
-		GlStateManager.disableAlpha();
-		GlStateManager.shadeModel(7425);
-		GlStateManager.disableTexture2D();
-		int j1 = getMaxScroll();
-		if (j1 > 0)
-		{
-			int k1 = (bottom - top) * (bottom - top) / getContentHeight();
-			k1 = MathHelper.clamp(k1, 32, bottom - top - 8);
-			int l1 = (int)amountScrolled * (bottom - top - k1) / j1 + top;
-			if (l1 < top)
-				l1 = top;
-			
-			buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-			buffer.pos(i, bottom + 1, 0.0D).tex(0.0D, 1.0D).color(0, 0, 0, 255).endVertex();
-			buffer.pos(j, bottom + 1, 0.0D).tex(1.0D, 1.0D).color(0, 0, 0, 255).endVertex();
-			buffer.pos(j, top - 1, 0.0D).tex(1.0D, 0.0D).color(0, 0, 0, 255).endVertex();
-			buffer.pos(i, top - 1, 0.0D).tex(0.0D, 0.0D).color(0, 0, 0, 255).endVertex();
-			tessellator.draw();
-			buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-			buffer.pos(i + 1, (l1 + k1), 0.0D).tex(0.0D, 1.0D).color(139, 139, 139, 255).endVertex();
-			buffer.pos(j - 1, (l1 + k1), 0.0D).tex(1.0D, 1.0D).color(139, 139, 139, 255).endVertex();
-			buffer.pos(j - 1, l1, 0.0D).tex(1.0D, 0.0D).color(139, 139, 139, 255).endVertex();
-			buffer.pos(i + 1, l1, 0.0D).tex(0.0D, 0.0D).color(139, 139, 139, 255).endVertex();
-			tessellator.draw();
-		}
-		renderDecorations(mouseXIn, mouseYIn);
-		GlStateManager.enableTexture2D();
-		GlStateManager.shadeModel(7424);
-		GlStateManager.enableAlpha();
-		GlStateManager.disableBlend();
+			super.extractListItems(graphics, mouseX, mouseY, partialTick);
 	}
-	
+
 	@Override
-	protected void drawSelectionBox(int insideLeft, int insideTop, int mouseX, int mouseY, float partialTicks)
+	protected void extractSelection(GuiGraphicsExtractor graphics, GuiListEntryChiseledArmor<E> entry, int y)
 	{
-		int i = getSize();
-		for (int j = 0; j < i; ++j)
-		{
-			int k = insideTop + j * slotHeight + headerPadding;
-			int l = slotHeight - 4;
-			if (k > bottom || k + l < top)
-				updateItemPos(j, insideLeft, k, partialTicks);
-			
-			if (showSelectionBox && isSelected(j))
-			{
-				GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-				GlStateManager.disableTexture2D();
-				int color = (255 << 24) + (120 << 16) + (120 << 8) + 200;
-				Gui.drawRect(insideLeft, k - 1, insideLeft + getListWidth() - 8, k + slotHeight - 1, color);
-				GlStateManager.enableBlend();
-				GlStateManager.enableTexture2D();
-			}
-			drawSlot(j, insideLeft, k - 1, l, mouseX, mouseY, partialTicks);
-		}
+		graphics.fill(getRowLeft(), y - 1, getRowRight() - 8, y + entry.getHeight() - 1, 0xFF7878C8);
 	}
-	
-	@Override
-	protected boolean isSelected(int index)
-	{
-		return index == selectedIndex;
-	}
-	
+
 	public void selectListEntry(int index)
 	{
 		selectedIndex = index;
+		int resolved = resolvedSelectedIndex();
+		setSelected(resolved < 0 ? null : entries.get(resolved));
 	}
-	
+
+	private int resolvedSelectedIndex()
+	{
+		return ArmorGuiListState.resolvedSelection(selectedIndex, entries.size());
+	}
+
 	public int getSelectListEntryIndex()
 	{
 		return selectedIndex;
 	}
-	
+
 	@Nullable
 	public GuiListEntryChiseledArmor<E> getSelectedListEntry()
 	{
-		return selectedIndex >= 0 && selectedIndex < getSize() ? getListEntry(selectedIndex) : null;
+		int index = resolvedSelectedIndex();
+		return index < 0 ? null : entries.get(index);
 	}
-	
-	@Override
+
+	@Nullable
 	public GuiListEntryChiseledArmor<E> getListEntry(int index)
 	{
-		return entries.get(index);
+		return index >= 0 && index < entries.size() ? entries.get(index) : null;
 	}
-	
-	@Override
-	public int getSize()
+
+	public int size()
 	{
 		return entries.size();
 	}
-	
+
 	@Override
-	protected int getScrollBarX()
+	public int getRowWidth()
 	{
-		return right - 8;
+		return getWidth();
 	}
-	
+
 	@Override
-	protected int getContentHeight()
+	protected int scrollBarX()
 	{
-		return super.getContentHeight() - 3;
+		return getRight() - 8;
 	}
-	
+
 	@Override
-	public int getListWidth()
+	protected void extractListBackground(GuiGraphicsExtractor graphics)
 	{
-		return right - left;
+		// The enclosing armor GUI texture supplies this list's background.
 	}
-	
+
+	@Override
+	protected void extractListSeparators(GuiGraphicsExtractor graphics)
+	{
+		// The enclosing armor GUI texture supplies the list borders and separators.
+	}
+
 	public GuiChiseledArmor getParentGui()
 	{
 		return guiChiseledArmor;
 	}
-	
+
+	public boolean contains(double mouseX, double mouseY)
+	{
+		return mouseX >= getX() && mouseX < getRight() && mouseY >= getY() && mouseY < getBottom();
+	}
 }

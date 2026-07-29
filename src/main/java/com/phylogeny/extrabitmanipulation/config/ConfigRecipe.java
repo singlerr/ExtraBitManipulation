@@ -13,7 +13,16 @@ public class ConfigRecipe extends ConfigNamed
 		this.isEnabledDefault = isEnabledDefault;
 		this.isShapedDefault = isShapedDefault;
 		this.useOreDictionaryDefault = useOreDictionaryDefault;
-		this.recipeDefault = recipeDefault;
+		this.recipeDefault = recipeDefault.clone();
+		apply(isEnabledDefault, isShapedDefault, useOreDictionaryDefault, recipeDefault);
+	}
+
+	public void apply(boolean isEnabled, boolean isShaped, boolean useOreDictionary, String... recipe)
+	{
+		this.isEnabled = isEnabled;
+		this.isShaped = isShaped;
+		this.useOreDictionary = useOreDictionary;
+		this.recipe = recipe.clone();
 	}
 	
 	public boolean getIsEnabledDefault()
@@ -33,7 +42,7 @@ public class ConfigRecipe extends ConfigNamed
 	
 	public String[] getRecipeDefault()
 	{
-		return recipeDefault;
+		return recipeDefault.clone();
 	}
 	
 }

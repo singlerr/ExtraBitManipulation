@@ -1,93 +1,81 @@
 package com.phylogeny.extrabitmanipulation.api.jei.shape;
 
-import java.awt.Color;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.api.jei.InfoRecipeBase;
+import com.phylogeny.extrabitmanipulation.api.jei.JeiInfoMetadata;
 import java.util.ArrayList;
 import java.util.List;
-
-import mezz.jei.api.IGuiHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
-import com.phylogeny.extrabitmanipulation.api.jei.InfoRecipeBase;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.client.GuiHelper;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
-
-public class ShapeInfoRecipe extends InfoRecipeBase
+public final class ShapeInfoRecipe extends InfoRecipeBase
 {
-	public static final String[] GRAPHIC_NAMES = new String[]{"sphere", "ellipsoid", "circular_cylinder", "elliptic_cylinder", "circular_cone",
-																"elliptic_cone", "cube", "cuboid", "square_pyramid", "rectangular_pyramid"};
-	private ResourceLocation graphicImageSymetrical, graphicImageAsymetrical;
-	private int imageIndex;
-	public static String textSolid, textHollow, textClosed, textOpen;
-	
-	public static List<ShapeInfoRecipe> create(IGuiHelper guiHelper, List<ItemStack> sculptingStacks)
+	public static final String[] GRAPHIC_NAMES = {
+			"sphere", "ellipsoid", "circular_cylinder", "elliptic_cylinder", "circular_cone",
+			"elliptic_cone", "cube", "cuboid", "square_pyramid", "rectangular_pyramid"
+	};
+	private final Identifier symmetricalGraphic;
+	private final Identifier asymmetricalGraphic;
+	private final int imageIndex;
+
+	public static List<ShapeInfoRecipe> create(List<ItemStack> sculptingStacks)
 	{
-		List<ShapeInfoRecipe> recipes = new ArrayList<ShapeInfoRecipe>();
-		for (int i = 0; i < GRAPHIC_NAMES.length / 2; i++)
-		{
-			boolean isNarrow = i % 3 == 0;
-			recipes.add(new ShapeInfoRecipe(guiHelper, sculptingStacks, isNarrow ? 746 : 1070, isNarrow ? 615 : 690, ShapeInfoRecipeCategory.NAME, i, isNarrow));
-		}
+		List<ShapeInfoRecipe> recipes = new ArrayList<>();
+		for (int i = 0; i < JeiInfoMetadata.SHAPE.pages().size(); i++)
+			recipes.add(new ShapeInfoRecipe(sculptingStacks, i));
 		return recipes;
 	}
-	
-	public ShapeInfoRecipe(IGuiHelper guiHelper, List<ItemStack> sculptingStacks, int imageWidth, int imageHeight, String catagoryName, int imageIndex, boolean isNarrow)
+
+	private ShapeInfoRecipe(List<ItemStack> sculptingStacks, int imageIndex)
 	{
-		super(guiHelper, sculptingStacks, imageWidth, imageHeight, GRAPHIC_NAMES[imageIndex * 2 + 1], GRAPHIC_NAMES[imageIndex * 2 + 1].toLowerCase().replace(" ", "_"),
-				catagoryName, isNarrow ? 19 : 2, 22, isNarrow ? 142 : 158, 123, catagoryName);
+		super(sculptingStacks, JeiInfoMetadata.SHAPE, JeiInfoMetadata.SHAPE.pages().get(imageIndex),
+				imageIndex % 3 == 0 ? 746 : 1070, imageIndex % 3 == 0 ? 615 : 690,
+				imageIndex % 3 == 0 ? 19 : 2, 22, imageIndex % 3 == 0 ? 142 : 158, 123,
+				"shape.tooltip");
 		this.imageIndex = imageIndex;
-		graphicImageSymetrical = new ResourceLocation(Reference.MOD_ID, "textures/jei/graphics/" + GRAPHIC_NAMES[imageIndex * 2] + ".png");
-		graphicImageAsymetrical = new ResourceLocation(Reference.MOD_ID, "textures/jei/graphics/" + GRAPHIC_NAMES[imageIndex * 2 + 1] + ".png");
-		textSolid = translateName("solid");
-		textHollow = translateName("hollow");
-		textClosed = translateName("closed");
-		textOpen = translateName("open");
+		this.symmetricalGraphic = graphic(GRAPHIC_NAMES[imageIndex * 2]);
+		this.asymmetricalGraphic = graphic(GRAPHIC_NAMES[imageIndex * 2 + 1]);
 	}
-	
-	protected String translateName(String name)
+
+	private static Identifier graphic(String name)
 	{
-		return translateName(ShapeInfoRecipeCategory.NAME, name);
+		return ExtraBitManipulation.id("textures/jei/graphics/" + name + ".png");
 	}
-	
+
 	@Override
-	public void drawInfo(Minecraft minecraft, int recipeWidth, int recipeHeight, int mouseX, int mouseY)
+	public void draw(GuiGraphicsExtractor graphics)
 	{
-		int xPos = -5;
-		int yPos = -3;
-		ClientHelper.bindTexture(graphicImageSymetrical);
-		Gui.drawScaledCustomSizeModalRect(xPos, yPos, 0, 0, 870, 870, 24, 24, 870, 870);
-		xPos = 20;
-		ClientHelper.bindTexture(graphicImageAsymetrical);
-		Gui.drawScaledCustomSizeModalRect(xPos, yPos, 0, 0, 870, 870, 24, 24, 870, 870);
-		xPos = 47;
-		yPos = 0;
-		slotDrawable.draw(minecraft, xPos, yPos);
-		ClientHelper.bindTexture(image);
-		GuiHelper.drawTexturedRect(imageBox.getMinX(), imageBox.getMinY(), imageBox.getMaxX(), imageBox.getMaxY());
-		yPos += slotDrawable.getHeight() + 4;
-		xPos = 69;
-		int nameWidth = minecraft.fontRenderer.getStringWidth(name);
+		Font font = Minecraft.getInstance().font;
+		drawFullTexture(graphics, symmetricalGraphic, -5, -3, 24, 24, 218, 218);
+		drawFullTexture(graphics, asymmetricalGraphic, 20, -3, 24, 24, 218, 218);
+		drawImage(graphics);
+
+		int nameX = 69;
+		int nameWidth = font.width(name);
 		if (nameWidth < 103)
-			xPos += 52 - nameWidth * 0.5;
-		
-		yPos = slotDrawable.getHeight() / 2 - minecraft.fontRenderer.FONT_HEIGHT / 2;
-		minecraft.fontRenderer.drawString(name, xPos, yPos, Color.black.getRGB());
-		boolean isSloped = imageIndex == 2 || imageIndex == 4;
-		xPos = imageIndex % 3 == 0 ? 51 : 33;
-		yPos = imageIndex == 3 ? 25 : (isSloped ? 30 : 28);
-		minecraft.fontRenderer.drawString(textSolid, xPos - minecraft.fontRenderer.getStringWidth(textSolid) / 2, yPos, Color.black.getRGB());
-		xPos = 109;
-		minecraft.fontRenderer.drawString(textHollow, xPos - minecraft.fontRenderer.getStringWidth(textHollow) / 2, yPos, Color.black.getRGB());
+			nameX += 52 - nameWidth / 2;
+		graphics.text(font, name, nameX, 5, 0xFF000000, false);
+
+		Component solid = Component.translatable(translationKey("shape.name.solid"));
+		Component hollow = Component.translatable(translationKey("shape.name.hollow"));
+		Component closed = Component.translatable(translationKey("shape.name.closed"));
+		Component open = Component.translatable(translationKey("shape.name.open"));
+		boolean sloped = imageIndex == 2 || imageIndex == 4;
+		int x = imageIndex % 3 == 0 ? 51 : 33;
+		int y = imageIndex == 3 ? 25 : sloped ? 30 : 28;
+		graphics.text(font, solid, x - font.width(solid) / 2, y, 0xFF000000, false);
+		x = 109;
+		graphics.text(font, hollow, x - font.width(hollow) / 2, y, 0xFF000000, false);
 		if (imageIndex % 3 != 0)
 		{
-			xPos = 79;
-			yPos = (isSloped ? 42 : 36);
-			minecraft.fontRenderer.drawString(textClosed, xPos - minecraft.fontRenderer.getStringWidth(textClosed) / 2, yPos, Color.black.getRGB());
-			minecraft.fontRenderer.drawString(textOpen, xPos + 55 - minecraft.fontRenderer.getStringWidth(textOpen) / 2, yPos, Color.black.getRGB());
+			x = 79;
+			y = sloped ? 42 : 36;
+			graphics.text(font, closed, x - font.width(closed) / 2, y, 0xFF000000, false);
+			graphics.text(font, open, x + 55 - font.width(open) / 2, y, 0xFF000000, false);
 		}
 	}
-	
 }

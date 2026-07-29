@@ -1,39 +1,35 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiListExtended;
+import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
-public abstract class GuiListEntryChiseledArmor<E> implements GuiListExtended.IGuiListEntry
+public abstract class GuiListEntryChiseledArmor<E>
+		extends ObjectSelectionList.Entry<GuiListEntryChiseledArmor<E>>
 {
-	protected final Minecraft mc;
+	protected final Minecraft minecraft = Minecraft.getInstance();
 	protected final GuiListChiseledArmor<E> listChiseledArmor;
-	protected E entryObject;
-	
-	public GuiListEntryChiseledArmor(GuiListChiseledArmor<E> listChiseledArmor, E entryObject)
+	protected final E entryObject;
+
+	protected GuiListEntryChiseledArmor(GuiListChiseledArmor<E> listChiseledArmor, E entryObject)
 	{
 		this.listChiseledArmor = listChiseledArmor;
-		mc = listChiseledArmor.getParentGui().mc;
 		this.entryObject = entryObject;
 	}
-	
-	@SuppressWarnings("unused")
-	public void updateScreen(boolean isSelected) {}
-	
-	@SuppressWarnings("unused")
-	public void keyTyped(char typedChar, int keyCode) {}
-	
+
 	@Override
-	public boolean mousePressed(int slotIndex, int mouseX, int mouseY, int mouseEvent, int relativeX, int relativeY)
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick)
 	{
-		listChiseledArmor.selectListEntry(slotIndex);
-		return false;
+		int index = listChiseledArmor.children().indexOf(this);
+		if (index >= 0)
+			listChiseledArmor.selectListEntry(index);
+		return index >= 0;
 	}
-	
+
 	@Override
-	public void mouseReleased(int slotIndex, int x, int y, int mouseEvent, int relativeX, int relativeY) {}
-	
-	@Override
-	public void updatePosition(int entryID, int insideLeft, int yPos, float partialTicks) {}
-	
+	public Component getNarration()
+	{
+		return Component.literal(entryObject == null ? "Entry" : entryObject.toString());
+	}
 }

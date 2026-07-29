@@ -1,25 +1,43 @@
 package com.phylogeny.extrabitmanipulation.api.jei.icon;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.util.ResourceLocation;
+import mezz.jei.api.gui.drawable.IDrawable;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
-
-public class CategoryIcon extends CategoryIconResourceBase
+public final class CategoryIcon implements IDrawable
 {
-	private static ResourceLocation image;
-	
-	public CategoryIcon(int u, int v, int width, int height, int textureWidth, int textureHeight, String imagePath)
+	private final int width;
+	private final int height;
+	private final int textureWidth;
+	private final int textureHeight;
+	private final Identifier image;
+
+	public CategoryIcon(int width, int height, int textureWidth, int textureHeight, Identifier image)
 	{
-		super(u, v, width, height, textureWidth, textureHeight);
-		image = new ResourceLocation(Reference.MOD_ID, imagePath + ".png");
+		this.width = width;
+		this.height = height;
+		this.textureWidth = textureWidth;
+		this.textureHeight = textureHeight;
+		this.image = image;
 	}
-	
+
 	@Override
-	protected void bindTexture(Minecraft minecraft)
+	public int getWidth()
 	{
-		ClientHelper.bindTexture(image);
+		return width;
 	}
-	
+
+	@Override
+	public int getHeight()
+	{
+		return height;
+	}
+
+	@Override
+	public void draw(GuiGraphicsExtractor graphics, int xOffset, int yOffset)
+	{
+		graphics.blit(RenderPipelines.GUI_TEXTURED, image, xOffset, yOffset, 0.0F, 0.0F,
+				width, height, textureWidth, textureHeight, textureWidth, textureHeight);
+	}
 }

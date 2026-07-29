@@ -1,6 +1,7 @@
 package com.phylogeny.extrabitmanipulation.init;
 
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.network.ModPacket;
+import com.phylogeny.extrabitmanipulation.network.NetworkChannel;
 import com.phylogeny.extrabitmanipulation.packet.PacketAddBitMapping;
 import com.phylogeny.extrabitmanipulation.packet.PacketBitMappingsPerTool;
 import com.phylogeny.extrabitmanipulation.packet.PacketBitParticles;
@@ -10,8 +11,8 @@ import com.phylogeny.extrabitmanipulation.packet.PacketClearStackBitMappings;
 import com.phylogeny.extrabitmanipulation.packet.PacketCollectArmorBlocks;
 import com.phylogeny.extrabitmanipulation.packet.PacketCreateBodyPartTemplate;
 import com.phylogeny.extrabitmanipulation.packet.PacketCreateModel;
-import com.phylogeny.extrabitmanipulation.packet.PacketCursorStack;
 import com.phylogeny.extrabitmanipulation.packet.PacketCycleBitWrenchMode;
+import com.phylogeny.extrabitmanipulation.packet.PacketCursorStack;
 import com.phylogeny.extrabitmanipulation.packet.PacketOpenBitMappingGui;
 import com.phylogeny.extrabitmanipulation.packet.PacketOpenChiseledArmorGui;
 import com.phylogeny.extrabitmanipulation.packet.PacketOpenInventoryGui;
@@ -24,7 +25,6 @@ import com.phylogeny.extrabitmanipulation.packet.PacketSetArmorMovingPart;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetArmorScale;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetBitStack;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetCollectionBox;
-import com.phylogeny.extrabitmanipulation.packet.PacketSetDesign;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetDirection;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetEndsOpen;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetHollowShape;
@@ -34,8 +34,10 @@ import com.phylogeny.extrabitmanipulation.packet.PacketSetModelPartConcealed;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetModelSnapMode;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetSculptMode;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetSemiDiameter;
+import com.phylogeny.extrabitmanipulation.packet.PacketSetShapeOffset;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetShapeType;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetTabAndStateBlockButton;
+import com.phylogeny.extrabitmanipulation.packet.PacketSetDesign;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetTargetArmorBits;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetTargetBitGridVertexes;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetWallThickness;
@@ -43,74 +45,74 @@ import com.phylogeny.extrabitmanipulation.packet.PacketSetWrechMode;
 import com.phylogeny.extrabitmanipulation.packet.PacketSyncArmorSlot;
 import com.phylogeny.extrabitmanipulation.packet.PacketThrowBit;
 import com.phylogeny.extrabitmanipulation.packet.PacketUseWrench;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 
-public class PacketRegistration
-{
-	public static int packetId = 0;
-	
-	public static enum Side
-	{
-		CLIENT, SERVER, BOTH;
-	}
-	
-	public static void registerPackets()
-	{
-		registerPacket(PacketCycleBitWrenchMode.Handler.class, PacketCycleBitWrenchMode.class, Side.SERVER);
-		registerPacket(PacketSculpt.Handler.class, PacketSculpt.class, Side.SERVER);
-		registerPacket(PacketSetDirection.Handler.class, PacketSetDirection.class, Side.SERVER);
-		registerPacket(PacketSetShapeType.Handler.class, PacketSetShapeType.class, Side.SERVER);
-		registerPacket(PacketSetTargetBitGridVertexes.Handler.class, PacketSetTargetBitGridVertexes.class, Side.SERVER);
-		registerPacket(PacketSetSemiDiameter.Handler.class, PacketSetSemiDiameter.class, Side.SERVER);
-		registerPacket(PacketSetHollowShape.Handler.class, PacketSetHollowShape.class, Side.SERVER);
-		registerPacket(PacketSetEndsOpen.Handler.class, PacketSetEndsOpen.class, Side.SERVER);
-		registerPacket(PacketSetWallThickness.Handler.class, PacketSetWallThickness.class, Side.SERVER);
-		registerPacket(PacketSetBitStack.Handler.class, PacketSetBitStack.class, Side.SERVER);
-		registerPacket(PacketSetSculptMode.Handler.class, PacketSetSculptMode.class, Side.SERVER);
-		registerPacket(PacketSetModelAreaMode.Handler.class, PacketSetModelAreaMode.class, Side.SERVER);
-		registerPacket(PacketSetModelSnapMode.Handler.class, PacketSetModelSnapMode.class, Side.SERVER);
-		registerPacket(PacketSetModelGuiOpen.Handler.class, PacketSetModelGuiOpen.class, Side.SERVER);
-		registerPacket(PacketAddBitMapping.Handler.class, PacketAddBitMapping.class, Side.SERVER);
-		registerPacket(PacketCursorStack.Handler.class, PacketCursorStack.class, Side.SERVER);
-		registerPacket(PacketSetTabAndStateBlockButton.Handler.class, PacketSetTabAndStateBlockButton.class, Side.SERVER);
-		registerPacket(PacketReadBlockStates.Handler.class, PacketReadBlockStates.class, Side.SERVER);
-		registerPacket(PacketCreateModel.Handler.class, PacketCreateModel.class, Side.SERVER);
-		registerPacket(PacketUseWrench.Handler.class, PacketUseWrench.class, Side.SERVER);
-		registerPacket(PacketBitMappingsPerTool.Handler.class, PacketBitMappingsPerTool.class, Side.SERVER);
-		registerPacket(PacketClearStackBitMappings.Handler.class, PacketClearStackBitMappings.class, Side.SERVER);
-		registerPacket(PacketOverwriteStackBitMappings.Handler.class, PacketOverwriteStackBitMappings.class, Side.SERVER);
-		registerPacket(PacketOpenBitMappingGui.Handler.class, PacketOpenBitMappingGui.class, Side.SERVER);
-		registerPacket(PacketSetWrechMode.Handler.class, PacketSetWrechMode.class, Side.SERVER);
-		registerPacket(PacketSetDesign.Handler.class, PacketSetDesign.class, Side.SERVER);
-		registerPacket(PacketThrowBit.Handler.class, PacketThrowBit.class, Side.SERVER);
-		registerPacket(PacketBitParticles.Handler.class, PacketBitParticles.class, Side.CLIENT);
-		registerPacket(PacketPlaceEntityBit.Handler.class, PacketPlaceEntityBit.class, Side.CLIENT);
-		registerPacket(PacketSetArmorMode.Handler.class, PacketSetArmorMode.class, Side.SERVER);
-		registerPacket(PacketSetArmorScale.Handler.class, PacketSetArmorScale.class, Side.SERVER);
-		registerPacket(PacketSetTargetArmorBits.Handler.class, PacketSetTargetArmorBits.class, Side.SERVER);
-		registerPacket(PacketSetArmorMovingPart.Handler.class, PacketSetArmorMovingPart.class, Side.SERVER);
-		registerPacket(PacketSetCollectionBox.Handler.class, PacketSetCollectionBox.class, Side.SERVER);
-		registerPacket(PacketCreateBodyPartTemplate.Handler.class, PacketCreateBodyPartTemplate.class, Side.SERVER);
-		registerPacket(PacketCollectArmorBlocks.Handler.class, PacketCollectArmorBlocks.class, Side.SERVER);
-		registerPacket(PacketOpenChiseledArmorGui.Handler.class, PacketOpenChiseledArmorGui.class, Side.SERVER);
-		registerPacket(PacketChangeGlOperationList.Handler.class, PacketChangeGlOperationList.class, Side.BOTH);
-		registerPacket(PacketChangeArmorItemList.Handler.class, PacketChangeArmorItemList.class, Side.BOTH);
-		registerPacket(PacketSyncArmorSlot.Handler.class, PacketSyncArmorSlot.class, Side.CLIENT);
-		registerPacket(PacketOpenInventoryGui.Handler.class, PacketOpenInventoryGui.class, Side.SERVER);
-		registerPacket(PacketSetModelPartConcealed.Handler.class, PacketSetModelPartConcealed.class, Side.SERVER);
-	}
-	
-	private static void registerPacket(Class handler, Class packet, Side side)
-	{
-		if (side != Side.CLIENT)
-			registerPacket(handler, packet, net.minecraftforge.fml.relauncher.Side.SERVER);
-		
-		if (side != Side.SERVER)
-			registerPacket(handler, packet, net.minecraftforge.fml.relauncher.Side.CLIENT);
-	}
-	
-	private static void registerPacket(Class handler, Class packet, net.minecraftforge.fml.relauncher.Side side)
-	{
-		ExtraBitManipulation.packetNetwork.registerMessage(handler, packet, packetId++, side);
-	}
-	
+public final class PacketRegistration {
+    private static final NetworkChannel CHANNEL = new NetworkChannel();
+
+    private PacketRegistration() {}
+
+    public static void registerCommon() {
+        CHANNEL.registerServerbound(PacketSetDirection.TYPE, PacketSetDirection.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetSemiDiameter.TYPE, PacketSetSemiDiameter.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetTargetBitGridVertexes.TYPE, PacketSetTargetBitGridVertexes.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetModelSnapMode.TYPE, PacketSetModelSnapMode.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetTargetArmorBits.TYPE, PacketSetTargetArmorBits.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetWallThickness.TYPE, PacketSetWallThickness.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetArmorMode.TYPE, PacketSetArmorMode.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetArmorMovingPart.TYPE, PacketSetArmorMovingPart.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetArmorScale.TYPE, PacketSetArmorScale.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetModelPartConcealed.TYPE, PacketSetModelPartConcealed.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetBitStack.TYPE, PacketSetBitStack.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetCollectionBox.TYPE, PacketSetCollectionBox.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetModelAreaMode.TYPE, PacketSetModelAreaMode.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetModelGuiOpen.TYPE, PacketSetModelGuiOpen.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetSculptMode.TYPE, PacketSetSculptMode.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetEndsOpen.TYPE, PacketSetEndsOpen.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetShapeOffset.TYPE, PacketSetShapeOffset.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetHollowShape.TYPE, PacketSetHollowShape.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetShapeType.TYPE, PacketSetShapeType.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketCursorStack.TYPE, PacketCursorStack.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetDesign.TYPE, PacketSetDesign.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketClearStackBitMappings.TYPE, PacketClearStackBitMappings.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketBitMappingsPerTool.TYPE, PacketBitMappingsPerTool.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketReadBlockStates.TYPE, PacketReadBlockStates.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketCreateModel.TYPE, PacketCreateModel.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketCollectArmorBlocks.TYPE, PacketCollectArmorBlocks.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketCreateBodyPartTemplate.TYPE, PacketCreateBodyPartTemplate.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSculpt.TYPE, PacketSculpt.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketThrowBit.TYPE, PacketThrowBit.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketUseWrench.TYPE, PacketUseWrench.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketCycleBitWrenchMode.TYPE, PacketCycleBitWrenchMode.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketSetWrechMode.TYPE, PacketSetWrechMode.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketOpenBitMappingGui.TYPE, PacketOpenBitMappingGui.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketOpenChiseledArmorGui.TYPE, PacketOpenChiseledArmorGui.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketOpenInventoryGui.TYPE, PacketOpenInventoryGui.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketChangeArmorItemList.TYPE, PacketChangeArmorItemList.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketChangeGlOperationList.TYPE, PacketChangeGlOperationList.STREAM_CODEC);
+        CHANNEL.registerServerbound(PacketAddBitMapping.TYPE, PacketAddBitMapping.STREAM_CODEC);
+        CHANNEL.registerServerbound(
+                PacketOverwriteStackBitMappings.TYPE, PacketOverwriteStackBitMappings.STREAM_CODEC);
+        CHANNEL.registerServerbound(
+                PacketSetTabAndStateBlockButton.TYPE, PacketSetTabAndStateBlockButton.STREAM_CODEC);
+        CHANNEL.registerClientboundType(PacketBitParticles.TYPE, PacketBitParticles.STREAM_CODEC);
+        CHANNEL.registerClientboundType(PacketPlaceEntityBit.TYPE, PacketPlaceEntityBit.STREAM_CODEC);
+        CHANNEL.registerClientboundType(PacketSyncArmorSlot.TYPE, PacketSyncArmorSlot.STREAM_CODEC);
+        CHANNEL.registerClientboundType(PacketChangeArmorItemList.TYPE, PacketChangeArmorItemList.STREAM_CODEC);
+        CHANNEL.registerClientboundType(PacketChangeGlOperationList.TYPE, PacketChangeGlOperationList.STREAM_CODEC);
+    }
+
+	public static void sendToServer(ModPacket packet) {
+        CHANNEL.sendToServer(packet);
+    }
+
+    public static void sendToPlayer(ModPacket packet, ServerPlayer player) {
+        CHANNEL.sendToPlayer(packet, player);
+    }
+
+    public static void sendToAllAround(
+            ModPacket packet, ServerLevel level, double x, double y, double z, double radius) {
+        CHANNEL.sendToAllAround(packet, level, x, y, z, radius);
+    }
 }

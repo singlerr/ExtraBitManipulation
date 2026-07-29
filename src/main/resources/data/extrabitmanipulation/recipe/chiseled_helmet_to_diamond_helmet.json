@@ -1,0 +1,6 @@
+{
+  "type": "extrabitmanipulation:chiseled_armor",
+  "input": "extrabitmanipulation:chiseled_helmet",
+  "output": "minecraft:diamond_helmet",
+  "bit_cost": 272
+}

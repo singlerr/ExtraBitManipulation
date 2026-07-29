@@ -1,0 +1,6 @@
+{
+  "type": "extrabitmanipulation:chiseled_armor",
+  "input": "extrabitmanipulation:chiseled_leggings_iron",
+  "output": "minecraft:iron_leggings",
+  "bit_cost": 572
+}

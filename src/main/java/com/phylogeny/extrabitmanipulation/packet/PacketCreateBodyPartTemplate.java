@@ -1,67 +1,63 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper.ArmorBodyPartTemplateData;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
-public class PacketCreateBodyPartTemplate extends PacketBlockInteraction implements IMessage
+public final class PacketCreateBodyPartTemplate extends PacketBlockInteraction
 {
-	private ArmorBodyPartTemplateData templateData = new ArmorBodyPartTemplateData();
-	
-	public PacketCreateBodyPartTemplate() {}
-	
-	public PacketCreateBodyPartTemplate(BlockPos pos, EnumFacing side, Vec3d hit, ArmorBodyPartTemplateData templateData)
+	public static final CustomPacketPayload.Type<PacketCreateBodyPartTemplate> TYPE = type("create_body_part_template");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketCreateBodyPartTemplate> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketCreateBodyPartTemplate::write, PacketCreateBodyPartTemplate::new);
+
+	private ArmorBodyPartTemplateData templateData;
+
+	public PacketCreateBodyPartTemplate(BlockPos pos, Direction side, Vec3 hit, ArmorBodyPartTemplateData templateData)
 	{
 		super(pos, side, hit);
 		this.templateData = templateData;
 	}
-	
+
+	private PacketCreateBodyPartTemplate(FriendlyByteBuf buffer)
+	{
+		read(buffer);
+	}
+
 	@Override
-	public void toBytes(ByteBuf buffer)
+	public void read(FriendlyByteBuf buffer)
 	{
-		super.toBytes(buffer);
-		templateData.toBytes(buffer);
+		super.read(buffer);
+		templateData = new ArmorBodyPartTemplateData();
+		templateData.fromBytes((RegistryFriendlyByteBuf) buffer);
 	}
-	
+
 	@Override
-	public void fromBytes(ByteBuf buffer)
+	public void write(FriendlyByteBuf buffer)
 	{
-		super.fromBytes(buffer);
-		templateData.fromBytes(buffer);
+		super.write(buffer);
+		templateData.toBytes((RegistryFriendlyByteBuf) buffer);
 	}
-	
-	public static class Handler implements IMessageHandler<PacketCreateBodyPartTemplate, IMessage>
+
+	@Override
+	public void server(ServerPlayer player)
 	{
-		@Override
-		public IMessage onMessage(final PacketCreateBodyPartTemplate message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = player.getHeldItemMainhand();
-					if (ItemStackHelper.isChiseledArmorStack(stack))
-						ItemChiseledArmor.createBodyPartTemplate(player, player.world, message.pos, message.side, message.hit, message.templateData);
-				}
-			});
-			return null;
-		}
-		
+		ItemStack stack = player.getMainHandItem();
+		if (ItemStackHelper.isChiseledArmorStack(stack))
+			ItemChiseledArmor.createBodyPartTemplate(player, player.level(), pos, side, hit, templateData);
 	}
-	
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
+	{
+		return TYPE;
+	}
 }

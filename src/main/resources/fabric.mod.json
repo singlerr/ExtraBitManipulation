@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "extrabitmanipulation",
+  "version": "${version}",
+  "name": "Extra Bit Manipulation",
+  "description": "Advanced tools, sculpting, modeling, thrown bits, and chiseled armor for Chisels & Bits.",
+  "authors": [
+    "Phylogeny"
+  ],
+  "contact": {
+    "homepage": "https://github.com/westernbear/ExtraBitManipulation",
+    "sources": "https://github.com/westernbear/ExtraBitManipulation"
+  },
+  "license": "MIT",
+  "icon": "assets/extrabitmanipulation/logo/extra_bit_manipulation_logo.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.phylogeny.extrabitmanipulation.ExtraBitManipulation"
+    ],
+    "client": [
+      "com.phylogeny.extrabitmanipulation.client.ExtraBitManipulationClient"
+    ],
+    "jei_mod_plugin": [
+      "com.phylogeny.extrabitmanipulation.api.jei.JustEnoughItemsPlugin"
+    ]
+  },
+  "mixins": [
+    "extrabitmanipulation.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": ">=0.155.2+26.2",
+    "chiselsandbits": ">=1.3.9+26.2",
+    "fzzy_config": ">=0.7.6"
+  },
+  "recommends": {
+    "jei": ">=30.15.0.104"
+  }
+}

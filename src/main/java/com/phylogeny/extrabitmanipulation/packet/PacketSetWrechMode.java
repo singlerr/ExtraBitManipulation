@@ -1,50 +1,45 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.item.ItemBitWrench;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
-public class PacketSetWrechMode extends PacketInt
+public final class PacketSetWrechMode extends PacketInt
 {
-	public PacketSetWrechMode() {}
-	
+	public static final CustomPacketPayload.Type<PacketSetWrechMode> TYPE = type("set_wrench_mode");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketSetWrechMode> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketSetWrechMode::write, PacketSetWrechMode::new);
+
 	public PacketSetWrechMode(int mode)
 	{
 		super(mode);
 	}
-	
-	public static class Handler implements IMessageHandler<PacketSetWrechMode, IMessage>
+
+	private PacketSetWrechMode(FriendlyByteBuf buffer)
 	{
-		@Override
-		public IMessage onMessage(final PacketSetWrechMode message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = player.getHeldItemMainhand();
-					if (ItemStackHelper.isBitWrenchStack(stack))
-					{
-						((ItemBitWrench) stack.getItem()).initialize(stack);
-						ItemStackHelper.getNBT(stack).setInteger(NBTKeys.WRENCH_MODE, message.value);
-						player.inventoryContainer.detectAndSendChanges();
-					}
-				}
-			});
-			return null;
-		}
-		
+		super(buffer);
 	}
-	
+
+	@Override
+	public void server(ServerPlayer player)
+	{
+		ItemStack stack = player.getMainHandItem();
+		if (ItemStackHelper.isBitWrenchStack(stack))
+		{
+			((ItemBitWrench) stack.getItem()).initialize(stack);
+			ItemStackHelper.setInt(player, stack, Math.floorMod(value, ItemBitWrench.MODE_TEXT.length), NBTKeys.WRENCH_MODE);
+		}
+	}
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
+	{
+		return TYPE;
+	}
 }

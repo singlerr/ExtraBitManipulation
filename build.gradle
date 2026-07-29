@@ -1,57 +1,89 @@
-buildscript {
-    repositories {
-        jcenter()
-        maven { url = "http://files.minecraftforge.net/maven" }
-    }
-    dependencies {
-        classpath 'net.minecraftforge.gradle:ForgeGradle:2.3-SNAPSHOT'
-    }
-}
-apply plugin: 'net.minecraftforge.gradle.forge'
-
-version = minecraft_version + "-" + version
-group = "com.phylogeny.extrabitmanipulation"
-archivesBaseName = "ExtraBitManipulation"
-
-sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
-compileJava {
-    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-minecraft {
-    version = minecraft_version + "-" + forge_version
-    runDir = "run"
-    mappings = "snapshot_20170624"
-    replaceIn "Reference.java"
-    replace "@VERSION@", project.version
-    replace "@UPDATE@", update_json
+version = "${project.mod_version}+${project.minecraft_version}"
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+fabricApi.configureTests {
+	createSourceSet = true
+	modId = 'extrabitmanipulation-gametest'
+}
+
+sourceSets.gametest.java.srcDir 'src/test/java'
+
+loom {
+	runs.named('gameTest') {
+		vmArg "-Dfabric-api.gametest.report-file=${file('build/gametest-results.xml')}"
+	}
 }
 
 repositories {
-    maven {
-        url "http://dvs1.progwml6.com/files/maven"
-    }
-    flatDir { 
-        dirs 'libs'
-    }
+	mavenCentral()
+	maven {
+		name = 'Fabric'
+		url = 'https://maven.fabricmc.net/'
+	}
+	maven {
+		name = 'Fzzy Config'
+		url = 'https://maven.fzzyhmstrs.me/'
+	}
+	maven {
+		name = 'Fuzs Mod Resources'
+		url = 'https://raw.githubusercontent.com/Fuzss/modresources/main/maven/'
+	}
+	maven {
+		name = 'Jared'
+		url = 'https://maven.blamejared.com/'
+	}
 }
 
 dependencies {
-    compile fileTree(dir: 'libs', include: '*.jar')
-	deobfCompile "mezz.jei:${jei_version}"
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+	implementation "mod.chiselsandbits:chiselsandbits:${project.chisels_and_bits_version}"
+	implementation("me.fzzyhmstrs:fzzy_config:${project.fzzy_config_version}") {
+		exclude group: 'com.terraformersmc', module: 'modmenu'
+	}
+
+	compileOnly "mezz.jei:jei-${project.minecraft_version}-common-api:${project.jei_version}"
+	compileOnly "mezz.jei:jei-${project.minecraft_version}-fabric-api:${project.jei_version}"
+	runtimeOnly "mezz.jei:jei-${project.minecraft_version}-fabric:${project.jei_version}"
+
+	testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.14.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.4'
 }
 
 processResources {
-    inputs.property "version", project.version
-    inputs.property "mcversion", project.minecraft.version
-    inputs.property "updatejson", update_json
+	inputs.property 'version', project.version
+	filesMatching('fabric.mod.json') {
+		expand version: project.version
+	}
+}
 
-    from(sourceSets.main.resources.srcDirs) {
-        include 'mcmod.info'
-        expand 'version':project.version, 'mcversion':project.minecraft.version, 'updatejson':update_json
-    }
+tasks.withType(JavaCompile).configureEach {
+	options.release = 25
+}
 
-    from(sourceSets.main.resources.srcDirs) {
-        exclude 'mcmod.info'
-    }
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+	failOnNoDiscoveredTests = false
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	from('LICENSE.md') {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
 }

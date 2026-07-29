@@ -1,41 +1,34 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
 
-public class PacketSetShapeOffset extends PacketBoolean
-{
-	public PacketSetShapeOffset() {}
-	
-	public PacketSetShapeOffset(boolean offsetShape)
-	{
-		super(offsetShape);
-	}
-	
-	public static class Handler implements IMessageHandler<PacketSetShapeOffset, IMessage>
-	{
-		@Override
-		public IMessage onMessage(final PacketSetShapeOffset message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					BitToolSettingsHelper.setShapeOffset(player, player.getHeldItemMainhand(), message.value, null);
-				}
-			});
-			return null;
-		}
-		
-	}
-	
+public class PacketSetShapeOffset extends PacketBoolean {
+    public static final CustomPacketPayload.Type<PacketSetShapeOffset> TYPE = type("set_shape_offset");
+    public static final StreamCodec<RegistryFriendlyByteBuf, PacketSetShapeOffset> STREAM_CODEC =
+            CustomPacketPayload.codec(PacketSetShapeOffset::write, PacketSetShapeOffset::new);
+
+    public PacketSetShapeOffset() {}
+
+    public PacketSetShapeOffset(boolean offsetShape) {
+        super(offsetShape);
+    }
+
+    private PacketSetShapeOffset(FriendlyByteBuf buffer) {
+        super(buffer);
+    }
+
+    @Override
+    public void server(ServerPlayer player) {
+        BitToolSettingsHelper.setShapeOffset(player, player.getMainHandItem(), value, null);
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
 }

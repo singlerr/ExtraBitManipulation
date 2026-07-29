@@ -1,387 +1,305 @@
 package com.phylogeny.extrabitmanipulation.client.gui;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.client.gui.GuiBitToolSettingsMenu.GuiButtonSetting;
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
+import com.phylogeny.extrabitmanipulation.init.PacketRegistration;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
 import com.phylogeny.extrabitmanipulation.item.ItemSculptingTool;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetWrechMode;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
+@Environment(EnvType.CLIENT)
 public abstract class ButtonsSetting
 {
-	protected List<GuiButtonSetting> buttons;
-	
-	public ButtonsSetting()
-	{
-		buttons = new ArrayList<GuiButtonSetting>();
-	}
-	
-	public List<GuiButtonSetting> getButtons()
-	{
-		return buttons;
-	}
-	
-	public void addButton(GuiButtonSetting button)
-	{
-		button.selected = buttons.size() == getValue();
-		buttons.add(button);
-	}
-	
-	public void initButtons()
-	{
-		for (GuiButtonSetting button : buttons)
-			button.setButtonList(buttons);
-	}
-	
-	protected int getValue()
+	int getValue()
 	{
 		return 0;
 	}
-	
-	protected abstract void setValue(EntityPlayer player, int value);
-	
-	public void setValueIfDiffrent()
+
+	final void select(int index)
 	{
-		int value = buttons.indexOf(getTargetButton());
-		if (value != getValue())
-			setValue(ClientHelper.getPlayer(), value);
+		Player player = Minecraft.getInstance().player;
+		if (player != null)
+			setValue(player, toStoredValue(index));
 	}
-	
-	protected GuiButtonSetting getTargetButton()
+
+	int toStoredValue(int index)
 	{
-		GuiButtonSetting buttonTarget = null;
-		for (GuiButtonSetting button : buttons)
-		{
-			if (button.isMouseOver())
-				buttonTarget = button;
-		}
-		if (buttonTarget == null)
-		{
-			for (GuiButtonSetting button : buttons)
-			{
-				if (button.selected)
-					buttonTarget = button;
-			}
-		}
-		return buttonTarget;
+		return index;
 	}
-	
-	protected NBTTagCompound getHeldStackNBT()
+
+	protected abstract void setValue(Player player, int value);
+
+	protected final CompoundTag getHeldStackNBT()
 	{
-		return ItemStackHelper.getNBTOrNew(ClientHelper.getHeldItemMainhand());
+		return ItemStackHelper.getNBTOrNew(getHeldStack());
 	}
-	
+
+	private static ItemStack getHeldStack()
+	{
+		Player player = Minecraft.getInstance().player;
+		return player == null ? ItemStack.EMPTY : player.getMainHandItem();
+	}
+
 	private static ItemSculptingTool getSculptingTool()
 	{
-		ItemStack stack = ClientHelper.getHeldItemMainhand();
-		return stack.isEmpty() ? null : (ItemSculptingTool) stack.getItem();
+		return getHeldStack().getItem() instanceof ItemSculptingTool tool ? tool : null;
 	}
-	
+
 	private static ItemChiseledArmor getChiseledArmor()
 	{
-		ItemStack stack = ClientHelper.getHeldItemMainhand();
-		return stack.isEmpty() ? null : (ItemChiseledArmor) stack.getItem();
+		return getHeldStack().getItem() instanceof ItemChiseledArmor armor ? armor : null;
 	}
-	
-	public static class WrenchMode extends ButtonsSetting
+
+	public static final class WrenchMode extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
-			return getHeldStackNBT().getInteger(NBTKeys.WRENCH_MODE);
+			return getHeldStackNBT().getIntOr(NBTKeys.WRENCH_MODE, 0);
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketSetWrechMode(value));
+			PacketRegistration.sendToServer(new PacketSetWrechMode(value));
 		}
-		
 	}
-	
-	public static class ModelAreaMode extends ButtonsSetting
+
+	public static final class ModelAreaMode extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.getModelAreaMode(getHeldStackNBT());
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setModelAreaMode(player, player.getHeldItemMainhand(), value, Configs.modelAreaMode);
+			BitToolSettingsHelper.setModelAreaMode(player, player.getMainHandItem(), value, Configs.modelAreaMode);
 		}
-		
 	}
-	
-	public static class ModelSnapMode extends ButtonsSetting
+
+	public static final class ModelSnapMode extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.getModelSnapMode(getHeldStackNBT());
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setModelSnapMode(player, player.getHeldItemMainhand(), value, Configs.modelSnapMode);
+			BitToolSettingsHelper.setModelSnapMode(player, player.getMainHandItem(), value, Configs.modelSnapMode);
 		}
-		
 	}
-	
-	public static class ModelGuiOpen extends ButtonsSetting
+
+	public static final class ModelGuiOpen extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.getModelGuiOpen(getHeldStackNBT()) ? 0 : 1;
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setModelGuiOpen(player, player.getHeldItemMainhand(), value == 0, Configs.modelGuiOpen);
+			BitToolSettingsHelper.setModelGuiOpen(player, player.getMainHandItem(), value == 0, Configs.modelGuiOpen);
 		}
-		
 	}
-	
-	public static class SculptMode extends ButtonsSetting
+
+	public static final class SculptMode extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.getSculptMode(getHeldStackNBT());
 		}
-		
-		@Override
-		protected void setValue(EntityPlayer player, int value)
-		{
-			BitToolSettingsHelper.setSculptMode(player, player.getHeldItemMainhand(), value, Configs.sculptMode);
-		}
-		
-	}
-	
-	public static class Direction extends ButtonsSetting // TODO decompose to direction and rotation when triangular shapes are implemented
-	{
-		
-		@Override
-		protected int getValue()
-		{
-			return BitToolSettingsHelper.getDirection(getHeldStackNBT()) % 6;
-		}
-		
-		@Override
-		protected void setValue(EntityPlayer player, int value)
-		{
-			BitToolSettingsHelper.setDirection(player, player.getHeldItemMainhand(), value % 6, Configs.sculptDirection);
-		}
-		
-	}
-	
-	public static class ShapeType extends ButtonsSetting
-	{
-		
-		@Override
-		public void setValueIfDiffrent()//TODO remove method when triangular shapes are implemented
-		{
-			ItemSculptingTool tool = getSculptingTool();
-			if (tool == null)
-				return;
-			
-			int value = buttons.indexOf(getTargetButton());
-			if (!tool.isCurved())
-				value = value * 3 + 3;
-			
-			if (value != getValue())
-				setValue(ClientHelper.getPlayer(), value);
-		}
-		
-		@Override
-		protected int getValue()
-		{
-			ItemSculptingTool tool = getSculptingTool();
-//			return tool == null ? 0 : BitToolSettingsHelper.getShapeType(getHeldStackNBT(), tool.isCurved()); TODO
-			if (tool == null)
-				return 0;
-			
-			int shapeType = BitToolSettingsHelper.getShapeType(getHeldStackNBT(), tool.isCurved());
-			return tool.isCurved() ? shapeType : shapeType / 3 - 1;
 
-		}
-		
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
+		{
+			BitToolSettingsHelper.setSculptMode(player, player.getMainHandItem(), value, Configs.sculptMode);
+		}
+	}
+
+	public static final class Direction extends ButtonsSetting
+	{
+		@Override
+		int getValue()
+		{
+			return Math.floorMod(BitToolSettingsHelper.getDirection(getHeldStackNBT()), 6);
+		}
+
+		@Override
+		protected void setValue(Player player, int value)
+		{
+			BitToolSettingsHelper.setDirection(player, player.getMainHandItem(), Math.floorMod(value, 6), Configs.sculptDirection);
+		}
+	}
+
+	public static final class ShapeType extends ButtonsSetting
+	{
+		@Override
+		int getValue()
+		{
+			ItemSculptingTool tool = getSculptingTool();
+			return tool == null ? 0 : ShapeTypeIndex.toUi(tool.isCurved(),
+					BitToolSettingsHelper.getShapeType(getHeldStackNBT(), tool.isCurved()));
+		}
+
+		@Override
+		int toStoredValue(int index)
+		{
+			ItemSculptingTool tool = getSculptingTool();
+			return tool == null ? index : ShapeTypeIndex.toStored(tool.isCurved(), index);
+		}
+
+		@Override
+		protected void setValue(Player player, int value)
 		{
 			ItemSculptingTool tool = getSculptingTool();
 			if (tool != null)
-				BitToolSettingsHelper.setShapeType(player, player.getHeldItemMainhand(), tool.isCurved(), value,
+				BitToolSettingsHelper.setShapeType(player, player.getMainHandItem(), tool.isCurved(), value,
 						tool.isCurved() ? Configs.sculptShapeTypeCurved : Configs.sculptShapeTypeFlat);
 		}
-		
 	}
-	
-	public static class BitGridTargeted extends ButtonsSetting
+
+	public static final class BitGridTargeted extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.isBitGridTargeted(getHeldStackNBT()) ? 1 : 0;
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setBitGridTargeted(player, player.getHeldItemMainhand(), value == 1, Configs.sculptTargetBitGridVertexes);
+			BitToolSettingsHelper.setBitGridTargeted(player, player.getMainHandItem(), value == 1,
+					Configs.sculptTargetBitGridVertexes);
 		}
-		
 	}
-	
-	public static class HollowShape extends ButtonsSetting
+
+	public static final class HollowShape extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			ItemSculptingTool tool = getSculptingTool();
-			return tool == null ? 0 : BitToolSettingsHelper.isHollowShape(getHeldStackNBT(), tool.removeBits()) ? 0 : 1;
+			return tool == null || BitToolSettingsHelper.isHollowShape(getHeldStackNBT(), tool.removeBits()) ? 0 : 1;
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
 			ItemSculptingTool tool = getSculptingTool();
 			if (tool != null)
-				BitToolSettingsHelper.setHollowShape(player, player.getHeldItemMainhand(), tool.removeBits(),
-						value == 0, tool.removeBits() ? Configs.sculptHollowShapeWire : Configs.sculptHollowShapeSpade);
+				BitToolSettingsHelper.setHollowShape(player, player.getMainHandItem(), tool.removeBits(), value == 0,
+						tool.removeBits() ? Configs.sculptHollowShapeWire : Configs.sculptHollowShapeSpade);
 		}
-		
 	}
-	
-	public static class OpenEnds extends ButtonsSetting
+
+	public static final class OpenEnds extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.areEndsOpen(getHeldStackNBT()) ? 0 : 1;
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setEndsOpen(player, player.getHeldItemMainhand(), value == 0, Configs.sculptOpenEnds);
+			BitToolSettingsHelper.setEndsOpen(player, player.getMainHandItem(), value == 0, Configs.sculptOpenEnds);
 		}
-		
 	}
-	
-	public static class OffsetShape extends ButtonsSetting
+
+	public static final class OffsetShape extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.isShapeOffset(getHeldStackNBT()) ? 0 : 1;
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setShapeOffset(player, player.getHeldItemMainhand(), value == 0, Configs.sculptOffsetShape);
+			BitToolSettingsHelper.setShapeOffset(player, player.getMainHandItem(), value == 0, Configs.sculptOffsetShape);
 		}
-		
 	}
-	
-	public static class ArmorMode extends ButtonsSetting
+
+	public static final class ArmorMode extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.getArmorMode(getHeldStackNBT());
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setArmorMode(player, player.getHeldItemMainhand(), value, Configs.armorMode);
+			BitToolSettingsHelper.setArmorMode(player, player.getMainHandItem(), value, Configs.armorMode);
 		}
-		
 	}
-	
-	public static class ArmorScale extends ButtonsSetting
+
+	public static final class ArmorScale extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.getArmorScale(getHeldStackNBT());
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setArmorScale(player, player.getHeldItemMainhand(), value, Configs.armorScale);
+			BitToolSettingsHelper.setArmorScale(player, player.getMainHandItem(), value, Configs.armorScale);
 		}
-		
 	}
-	
-	public static class ArmorMovingPart extends ButtonsSetting
+
+	public static final class ArmorMovingPart extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
-			ItemChiseledArmor armorPiece = getChiseledArmor();
-			if (armorPiece == null)
-				return 0;
-			
-			return BitToolSettingsHelper.getArmorMovingPart(getHeldStackNBT(), armorPiece).getPartIndex();
+			ItemChiseledArmor armor = getChiseledArmor();
+			return armor == null ? 0 : BitToolSettingsHelper.getArmorMovingPart(getHeldStackNBT(), armor).getPartIndex();
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			ItemChiseledArmor armorPiece = getChiseledArmor();
-			if (armorPiece != null)
-				BitToolSettingsHelper.setArmorMovingPart(player, player.getHeldItemMainhand(), armorPiece, value);
+			ItemChiseledArmor armor = getChiseledArmor();
+			if (armor != null)
+				BitToolSettingsHelper.setArmorMovingPart(player, player.getMainHandItem(), armor, value);
 		}
-		
 	}
-	
-	public static class ArmorGridTarget extends ButtonsSetting
+
+	public static final class ArmorGridTarget extends ButtonsSetting
 	{
-		
 		@Override
-		protected int getValue()
+		int getValue()
 		{
 			return BitToolSettingsHelper.areArmorBitsTargeted(getHeldStackNBT()) ? 1 : 0;
 		}
-		
+
 		@Override
-		protected void setValue(EntityPlayer player, int value)
+		protected void setValue(Player player, int value)
 		{
-			BitToolSettingsHelper.setArmorBitsTargeted(player, player.getHeldItemMainhand(), value == 1, Configs.armorTargetBits);
+			BitToolSettingsHelper.setArmorBitsTargeted(player, player.getMainHandItem(), value == 1, Configs.armorTargetBits);
 		}
-		
 	}
-	
 }

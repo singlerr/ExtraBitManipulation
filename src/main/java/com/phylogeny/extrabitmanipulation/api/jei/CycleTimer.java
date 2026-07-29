@@ -2,9 +2,8 @@ package com.phylogeny.extrabitmanipulation.api.jei;
 
 import java.util.List;
 
-import javax.annotation.Nullable;
-
-import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.Minecraft;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * This class is taken by permission from JEI.
@@ -38,7 +37,7 @@ public class CycleTimer
 	
 	public void onDraw()
 	{
-		if (!GuiScreen.isShiftKeyDown())
+		if (!Minecraft.getInstance().hasShiftDown())
 		{
 			if (pausedDuration > 0)
 			{

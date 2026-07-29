@@ -1,41 +1,34 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
 
-public class PacketSetEndsOpen extends PacketBoolean
-{
-	public PacketSetEndsOpen() {}
-	
-	public PacketSetEndsOpen(boolean openEnds)
-	{
-		super(openEnds);
-	}
-	
-	public static class Handler implements IMessageHandler<PacketSetEndsOpen, IMessage>
-	{
-		@Override
-		public IMessage onMessage(final PacketSetEndsOpen message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					BitToolSettingsHelper.setEndsOpen(player, player.getHeldItemMainhand(), message.value, null);
-				}
-			});
-			return null;
-		}
-		
-	}
-	
+public class PacketSetEndsOpen extends PacketBoolean {
+    public static final CustomPacketPayload.Type<PacketSetEndsOpen> TYPE = type("set_ends_open");
+    public static final StreamCodec<RegistryFriendlyByteBuf, PacketSetEndsOpen> STREAM_CODEC =
+            CustomPacketPayload.codec(PacketSetEndsOpen::write, PacketSetEndsOpen::new);
+
+    public PacketSetEndsOpen() {}
+
+    public PacketSetEndsOpen(boolean openEnds) {
+        super(openEnds);
+    }
+
+    private PacketSetEndsOpen(FriendlyByteBuf buffer) {
+        super(buffer);
+    }
+
+    @Override
+    public void server(ServerPlayer player) {
+        BitToolSettingsHelper.setEndsOpen(player, player.getMainHandItem(), value, null);
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
 }

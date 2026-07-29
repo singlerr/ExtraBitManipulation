@@ -1,30 +1,11 @@
 package com.phylogeny.extrabitmanipulation.block;
 
-import java.util.List;
-
-import javax.annotation.Nullable;
-
-import net.minecraft.block.material.Material;
-import net.minecraft.client.util.ITooltipFlag;
-import net.minecraft.item.ItemStack;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 
 public class BlockBodyPartTemplate extends BlockExtraBitManipulationBase
 {
-	
-	public BlockBodyPartTemplate(String name)
+	public BlockBodyPartTemplate(String name, BlockBehaviour.Properties properties)
 	{
-		super(Material.GROUND, name);
-		setHardness(0.2F);
+		super(name, properties);
 	}
-	
-	@Override
-	@SideOnly(Side.CLIENT)
-	public void addInformation(ItemStack stack, @Nullable World player, List<String> tooltip, ITooltipFlag advanced)
-	{
-		tooltip.add("The bits of this block are used as bodypart placeholders in the creation of chiseled armor.");
-	}
-	
 }

@@ -1,34 +1,12 @@
 package com.phylogeny.extrabitmanipulation.client.config;
 
-import java.util.Collections;
-import java.util.Set;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraftforge.fml.client.IModGuiFactory;
-
-public class GuiFactoryExtraBitManipulation implements IModGuiFactory
+/** Compatibility entry point for callers that used the old Forge GUI factory class name. */
+public final class GuiFactoryExtraBitManipulation
 {
-	
-	@Override
-	public void initialize(Minecraft minecraftInstance) {}
-	
-	@Override
-	public boolean hasConfigGui()
+	private GuiFactoryExtraBitManipulation() {}
+
+	public static void openConfigGui()
 	{
-		return true;
+		GuiConfigExtraBitManipulation.open();
 	}
-	
-	@Override
-	public GuiScreen createConfigGui(GuiScreen parentScreen)
-	{
-		return new GuiConfigExtraBitManipulation(parentScreen);
-	}
-	
-	@Override
-	public Set<RuntimeOptionCategoryElement> runtimeGuiCategories()
-	{
-		return Collections.emptySet();
-	}
-	
 }

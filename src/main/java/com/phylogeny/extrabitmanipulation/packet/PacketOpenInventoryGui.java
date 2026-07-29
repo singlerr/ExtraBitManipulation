@@ -1,46 +1,38 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import com.phylogeny.extrabitmanipulation.init.MenusExtraBitManipulation;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
 
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
-import com.phylogeny.extrabitmanipulation.reference.GuiIDs;
+public final class PacketOpenInventoryGui extends PacketBoolean {
+    public static final CustomPacketPayload.Type<PacketOpenInventoryGui> TYPE = type("open_inventory_gui");
+    public static final StreamCodec<RegistryFriendlyByteBuf, PacketOpenInventoryGui> STREAM_CODEC =
+            CustomPacketPayload.codec(PacketOpenInventoryGui::write, PacketOpenInventoryGui::new);
 
-public class PacketOpenInventoryGui extends PacketBoolean
-{
-	public PacketOpenInventoryGui() {}
-	
-	public PacketOpenInventoryGui(boolean openVanilla)
-	{
-		super(openVanilla);
-	}
-	
-	public static class Handler implements IMessageHandler<PacketOpenInventoryGui, IMessage>
-	{
-		@Override
-		public IMessage onMessage(final PacketOpenInventoryGui message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					player.openContainer.onContainerClosed(player);
-					if (message.value)
-						player.openContainer = player.inventoryContainer;
-					else
-						player.openGui(ExtraBitManipulation.instance, GuiIDs.CHISELED_ARMOR_SLOTS.getID(), player.world, 0, 0, 0);
-				}
-			});
-			return null;
-		}
-		
-	}
-	
+    public PacketOpenInventoryGui(boolean openVanilla) {
+        super(openVanilla);
+    }
+
+    private PacketOpenInventoryGui(FriendlyByteBuf buffer) {
+        super(buffer);
+    }
+
+    @Override
+    public void server(ServerPlayer player) {
+        if (value) {
+            // The client immediately replaces the custom screen with InventoryScreen. Avoid a
+            // ClientboundContainerClosePacket, which would close that newly opened vanilla screen.
+            player.doCloseContainer();
+        } else {
+            MenusExtraBitManipulation.openChiseledArmorSlots(player);
+        }
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
 }

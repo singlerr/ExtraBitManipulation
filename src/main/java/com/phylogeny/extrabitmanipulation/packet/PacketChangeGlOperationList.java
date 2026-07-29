@@ -1,104 +1,110 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.common.util.Constants.NBT;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.relauncher.Side;
-
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
+import com.phylogeny.extrabitmanipulation.container.ContainerPlayerInventory;
+import com.phylogeny.extrabitmanipulation.init.PacketRegistration;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
-public class PacketChangeGlOperationList extends PacketChangeChiseledArmorList
+public final class PacketChangeGlOperationList extends PacketChangeChiseledArmorList
 {
+	public static final CustomPacketPayload.Type<PacketChangeGlOperationList> TYPE = type("change_gl_operation_list");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketChangeGlOperationList> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketChangeGlOperationList::write, PacketChangeGlOperationList::new);
+	private static final int MAX_OPERATIONS = 256;
+
 	private String nbtKey;
-	
-	public PacketChangeGlOperationList() {}
-	
-	public PacketChangeGlOperationList(NBTTagCompound nbt, String nbtKey, ArmorType armorType,
-			int indexArmorSet, int partIndex, int armorItemIndex, int selectedEntry, boolean refreshLists, EntityPlayer player)
+
+	public PacketChangeGlOperationList(CompoundTag nbt, String nbtKey, ArmorType armorType,
+			int armorSet, int partIndex, int armorItemIndex, int selectedEntry, boolean refreshLists)
 	{
-		super(nbt, armorType, indexArmorSet, partIndex, armorItemIndex, selectedEntry, refreshLists, player);
+		super(nbt, armorType, armorSet, partIndex, armorItemIndex, selectedEntry, refreshLists);
 		this.nbtKey = nbtKey;
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	private PacketChangeGlOperationList(FriendlyByteBuf buffer)
 	{
-		super.toBytes(buffer);
-		ByteBufUtils.writeUTF8String(buffer, nbtKey);
+		super(buffer);
+		nbtKey = buffer.readUtf(128);
 	}
-	
+
 	@Override
-	public void fromBytes(ByteBuf buffer)
+	public void write(FriendlyByteBuf buffer)
 	{
-		super.fromBytes(buffer);
-		nbtKey = ByteBufUtils.readUTF8String(buffer);
+		super.write(buffer);
+		buffer.writeUtf(nbtKey, 128);
 	}
-	
-	public static class Handler implements IMessageHandler<PacketChangeGlOperationList, IMessage>
+
+	@Override
+	public void read(FriendlyByteBuf buffer)
 	{
-		@Override
-		public IMessage onMessage(final PacketChangeGlOperationList message, final MessageContext ctx)
+		super.read(buffer);
+		nbtKey = buffer.readUtf(128);
+	}
+
+	@Override
+	public void server(ServerPlayer player)
+	{
+		if (!(player.containerMenu instanceof ContainerPlayerInventory) || !apply(player))
+			return;
+		PacketRegistration.sendToPlayer(this, player);
+	}
+
+	boolean apply(Player player)
+	{
+		if (!hasValidListTarget() || !isAllowedKey(nbtKey))
+			return false;
+		ListTag operations = nbt.getListOrEmpty(nbtKey);
+		if (operations.size() > MAX_OPERATIONS)
+			return false;
+
+		ItemStack armorStack = armorStack(player);
+		if (armorStack.isEmpty())
+			return false;
+		CompoundTag root = initializeAndGetRoot(armorStack);
+		CompoundTag data = getArmorData(root);
+
+		if (NBTKeys.ARMOR_GL_OPERATIONS.equals(nbtKey))
 		{
-			final boolean serverSide = ctx.side == Side.SERVER;
-			IThreadListener mainThread = serverSide ? (WorldServer) ctx.getServerHandler().player.world : ClientHelper.getThreadListener();
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = serverSide ? ctx.getServerHandler().player : ClientHelper.getPlayer();
-					ItemStack stack = ItemStackHelper.getChiseledArmorStack(player, message.armorType, message.indexArmorSet);
-					if (!ItemStackHelper.isChiseledArmorStack(stack))
-						return;
-					
-					message.initData(message, stack);
-					NBTTagCompound nbt = ItemStackHelper.getNBT(stack);
-					NBTTagCompound data = message.getData(nbt, serverSide);
-					NBTTagList glOperationList = message.nbt.getTagList(message.nbtKey, NBT.TAG_COMPOUND);
-					if (message.nbtKey.equals(NBTKeys.ARMOR_GL_OPERATIONS))
-					{
-						NBTTagList movingParts = data.getTagList(NBTKeys.ARMOR_PART_DATA, NBT.TAG_LIST);
-						NBTBase nbtBase = movingParts.get(message.value);
-						if (nbtBase.getId() != NBT.TAG_LIST)
-							return;
-						
-						NBTTagList itemList = (NBTTagList) nbtBase;
-						NBTTagCompound armorItemNbt = itemList.getCompoundTagAt(message.armorItemIndex);
-						armorItemNbt.setTag(message.nbtKey, glOperationList);
-						itemList.set(message.armorItemIndex, armorItemNbt);
-						data.setTag(NBTKeys.ARMOR_PART_DATA, movingParts);
-					}
-					else
-					{
-						data.setTag(message.nbtKey, glOperationList);
-					}
-					message.finalizeDataChange(message, stack, nbt, data, serverSide, false, false, -1);
-					if (serverSide)
-					{
-						ExtraBitManipulation.packetNetwork.sendTo(new PacketChangeGlOperationList(message.nbt, message.nbtKey,
-								message.armorType, message.indexArmorSet, message.value, message.armorItemIndex,
-								message.selectedEntry, message.refreshLists, player), (EntityPlayerMP) player);
-					}
-				}
-			});
-			return null;
+			ListTag movingParts = data.getListOrEmpty(NBTKeys.ARMOR_PART_DATA);
+			if (value >= movingParts.size())
+				return false;
+			ListTag itemList = movingParts.getListOrEmpty(value);
+			if (armorItemIndex < 0 || armorItemIndex >= itemList.size())
+				return false;
+			CompoundTag armorItemNbt = itemList.getCompoundOrEmpty(armorItemIndex);
+			armorItemNbt.put(nbtKey, operations.copy());
+			itemList.set(armorItemIndex, armorItemNbt);
+			movingParts.set(value, itemList);
+			data.put(NBTKeys.ARMOR_PART_DATA, movingParts);
 		}
-		
+		else
+		{
+			data.put(nbtKey, operations.copy());
+		}
+
+		finishChange(player, armorStack, root, data);
+		return true;
 	}
-	
+
+	private static boolean isAllowedKey(String key)
+	{
+		return NBTKeys.ARMOR_GL_OPERATIONS.equals(key)
+				|| NBTKeys.ARMOR_GL_OPERATIONS_PRE.equals(key)
+				|| NBTKeys.ARMOR_GL_OPERATIONS_POST.equals(key);
+	}
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
+	{
+		return TYPE;
+	}
 }

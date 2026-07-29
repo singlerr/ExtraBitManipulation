@@ -1,24 +1,30 @@
 package com.phylogeny.extrabitmanipulation.init;
 
-import net.minecraft.block.Block;
-import net.minecraftforge.event.RegistryEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.block.BlockBodyPartTemplate;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
 
-public class BlocksExtraBitManipulation
+public final class BlocksExtraBitManipulation
 {
 	public static Block bodyPartTemplate;
-	
-	public static void blocksInit()
+
+	private BlocksExtraBitManipulation() {}
+
+	public static void register()
 	{
-		bodyPartTemplate = new BlockBodyPartTemplate("bodypart_template");
+		Identifier id = ExtraBitManipulation.id("bodypart_template");
+		BlockBehaviour.Properties properties = BlockBehaviour.Properties.of()
+				.mapColor(MapColor.DIRT)
+				.strength(0.2F)
+				.setId(ResourceKey.create(Registries.BLOCK, id));
+		bodyPartTemplate = Registry.register(BuiltInRegistries.BLOCK, id,
+				new BlockBodyPartTemplate("bodypart_template", properties));
 	}
-	
-	@SubscribeEvent
-	public void registerBlocks(RegistryEvent.Register<Block> event)
-	{
-		event.getRegistry().register(bodyPartTemplate);
-	}
-	
 }

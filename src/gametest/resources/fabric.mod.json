@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "extrabitmanipulation-gametest",
+  "version": "1.0.0",
+  "name": "Extra Bit Manipulation Game Tests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "com.phylogeny.extrabitmanipulation.gametest.ExtraBitManipulationGameTests",
+      "com.phylogeny.extrabitmanipulation.gametest.ExtraBitManipulationServerSystemGameTests"
+    ],
+    "fabric-client-gametest": [
+      "com.phylogeny.extrabitmanipulation.gametest.ExtraBitManipulationClientGameTests"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "fabric-api": "*",
+    "extrabitmanipulation": "*"
+  }
+}

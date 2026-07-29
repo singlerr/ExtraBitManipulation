@@ -1,34 +1,54 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import com.phylogeny.extrabitmanipulation.network.ModPacket;
+import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+import net.minecraft.network.FriendlyByteBuf;
 
-public abstract class PacketBitMapIO implements IMessage
+public abstract class PacketBitMapIO extends ModPacket
 {
+	private static final int MAX_NBT_KEY_LENGTH = 128;
+
 	protected String nbtKey;
 	protected boolean saveStatesById;
-	
-	public PacketBitMapIO() {}
-	
-	public PacketBitMapIO(String nbtKey, boolean saveStatesById)
+
+	protected PacketBitMapIO(String nbtKey, boolean saveStatesById)
 	{
 		this.nbtKey = nbtKey;
 		this.saveStatesById = saveStatesById;
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	protected PacketBitMapIO(FriendlyByteBuf buffer)
 	{
-		ByteBufUtils.writeUTF8String(buffer, nbtKey);
+		readBase(buffer);
+	}
+
+	@Override
+	public void write(FriendlyByteBuf buffer)
+	{
+		buffer.writeUtf(nbtKey, MAX_NBT_KEY_LENGTH);
 		buffer.writeBoolean(saveStatesById);
 	}
-	
+
 	@Override
-	public void fromBytes(ByteBuf buffer)
+	public void read(FriendlyByteBuf buffer)
 	{
-		nbtKey = ByteBufUtils.readUTF8String(buffer);
+		readBase(buffer);
+	}
+
+	private void readBase(FriendlyByteBuf buffer)
+	{
+		nbtKey = buffer.readUtf(MAX_NBT_KEY_LENGTH);
 		saveStatesById = buffer.readBoolean();
 	}
-	
+
+	protected final boolean hasValidMapKey()
+	{
+		return isValidMapKey(nbtKey);
+	}
+
+	static boolean isValidMapKey(String key)
+	{
+		return NBTKeys.STATE_TO_BIT_MAP_PERMANENT.equals(key)
+				|| NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT.equals(key);
+	}
 }

@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "extrabitmanipulation",
+  "ingredients": ["extrabitmanipulation:bodypart_template"],
+  "result": {
+    "count": 1,
+    "id": "minecraft:cobblestone"
+  }
+}

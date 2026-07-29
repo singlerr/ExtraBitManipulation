@@ -1,6 +1,6 @@
 {
-    "parent": "item/generated",
+    "parent": "minecraft:item/generated",
     "textures": {
-        "layer0": "extrabitmanipulation:items/modeling_tool"
+        "layer0": "extrabitmanipulation:item/modeling_tool"
     }
 }

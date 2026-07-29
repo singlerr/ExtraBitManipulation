@@ -1,6 +1,6 @@
 {
-    "parent": "item/generated",
+    "parent": "minecraft:item/generated",
     "textures": {
-        "layer0": "extrabitmanipulation:items/diamond_nugget"
+        "layer0": "extrabitmanipulation:item/diamond_nugget"
     }
 }

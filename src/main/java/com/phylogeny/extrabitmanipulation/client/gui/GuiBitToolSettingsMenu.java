@@ -1,29 +1,9 @@
 package com.phylogeny.extrabitmanipulation.client.gui;
 
-import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiLabel;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.client.event.GuiScreenEvent;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.client.config.GuiSlider;
-import net.minecraftforge.fml.client.config.GuiSlider.ISlider;
-import net.minecraftforge.fml.client.config.GuiUtils;
-
-import org.lwjgl.input.Keyboard;
-
-import com.google.common.base.Stopwatch;
-import com.google.common.collect.Lists;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonBase;
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonSelect;
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.item.ItemBitWrench;
@@ -31,255 +11,254 @@ import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
 import com.phylogeny.extrabitmanipulation.item.ItemModelingTool;
 import com.phylogeny.extrabitmanipulation.item.ItemSculptingTool;
 import com.phylogeny.extrabitmanipulation.shape.Shape;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 
-public class GuiBitToolSettingsMenu extends GuiScreen implements ISlider
+@Environment(EnvType.CLIENT)
+public final class GuiBitToolSettingsMenu extends Screen
 {
-	private List<ButtonsSetting> buttonsSettingList = Lists.<ButtonsSetting>newArrayList();
-	private List<SliderSetting> sliderSettingList = Lists.<SliderSetting>newArrayList();
-	private int buttonCount, lineCount;
+	private static final long FADE_NANOS = 100_000_000L;
+	private final List<AbstractWidget> widgets = new ArrayList<>();
+	private long transitionStarted = System.nanoTime();
 	private boolean closing;
-	private float visibility;
-	private Stopwatch timer = Stopwatch.createStarted();
-	
-	@Override
-	public boolean doesGuiPauseGame()
+	private int nextY;
+
+	public GuiBitToolSettingsMenu()
 	{
-		return false;
+		super(Component.literal("Bit Tool Settings"));
 	}
-	
+
 	@Override
-	public void initGui()
+	protected void init()
 	{
-		ItemStack stack = ClientHelper.getHeldItemMainhand();
-		if (stack.isEmpty())
-			return;
-		
+		widgets.clear();
+		ItemStack stack = minecraft.player == null ? ItemStack.EMPTY : minecraft.player.getMainHandItem();
+		int rows = rowCount(stack);
+		nextY = height / 2 - rows * 10 + 4;
+
 		if (ItemStackHelper.isBitWrenchStack(stack))
 		{
-			lineCount = 1;
-			addButtonsSettings(new ButtonsSetting.WrenchMode(), "Mode", ItemBitWrench.MODE_TEXT);
+			addButtons(new ButtonsSetting.WrenchMode(), "Mode", ItemBitWrench.MODE_TEXT);
 		}
 		else if (ItemStackHelper.isModelingToolStack(stack))
 		{
-			lineCount = 3;
-			addButtonsSettings(new ButtonsSetting.ModelAreaMode(), "Area Mode", ItemModelingTool.AREA_MODE_TITLES);
-			String[] snapTexts = ItemModelingTool.SNAP_MODE_TITLES;
-			String[] snapTextsNew = new String[snapTexts.length];
-			for (int i = 0; i < snapTexts.length; i++)
-				snapTextsNew[i] = snapTexts[i].replace("Snap-to-Chunk ", "");
-			
-			addButtonsSettings(new ButtonsSetting.ModelSnapMode(), "Chunk Snap", snapTextsNew);
-			addButtonsSettings(new ButtonsSetting.ModelGuiOpen(), "Open GUI", "On Read", "Off");
+			addButtons(new ButtonsSetting.ModelAreaMode(), "Area Mode", ItemModelingTool.AREA_MODE_TITLES);
+			addButtons(new ButtonsSetting.ModelSnapMode(), "Chunk Snap", Arrays.stream(ItemModelingTool.SNAP_MODE_TITLES)
+					.map(text -> text.replace("Snap-to-Chunk ", "")).toArray(String[]::new));
+			addButtons(new ButtonsSetting.ModelGuiOpen(), "Open GUI", "On Read", "Off");
 		}
 		else if (ItemStackHelper.isSculptingToolStack(stack))
 		{
-			lineCount = 8; // TODO increment when triangular shapes are implemented
-			ItemSculptingTool sculptingTool = (ItemSculptingTool) stack.getItem();
-			if (!sculptingTool.removeBits())
-				lineCount++;
-			
-			addButtonsSettings(new ButtonsSetting.SculptMode(), "Mode", ItemSculptingTool.MODE_TITLES);
-			String[] texts = sculptingTool.isCurved() ? Arrays.copyOfRange(Shape.SHAPE_NAMES, 0, 3)
-					: new String[]{Shape.SHAPE_NAMES[3], Shape.SHAPE_NAMES[6]};
-			//Arrays.copyOfRange(Shape.SHAPE_NAMES, 3, 7) TODO
-			addButtonsSettings(new ButtonsSetting.ShapeType(), "Shape", texts);
-			addButtonsSettings(new ButtonsSetting.Direction(), "Direction", BitToolSettingsHelper.getDirectionNames());
-			addButtonsSettings(new ButtonsSetting.BitGridTargeted(), "Target", "Bits", "Bit Grid");
-			addButtonsSettings(new ButtonsSetting.HollowShape(), "Interior", "Hollow", "Solid");
-			addButtonsSettings(new ButtonsSetting.OpenEnds(), "Ends", "Open", "Closed");
-			if (!sculptingTool.removeBits())
-				addButtonsSettings(new ButtonsSetting.OffsetShape(), "Shape Placement", "Offset", "Centered");
-			
-			addSliderSetting(new SliderSetting.SemiDiameter(), "Semi Diameter");
-			addSliderSetting(new SliderSetting.WallThickness(), "Wall Thickness");
+			ItemSculptingTool tool = (ItemSculptingTool) stack.getItem();
+			addButtons(new ButtonsSetting.SculptMode(), "Mode", ItemSculptingTool.MODE_TITLES);
+			addButtons(new ButtonsSetting.ShapeType(), "Shape", tool.isCurved()
+					? Arrays.copyOfRange(Shape.SHAPE_NAMES, 0, 3)
+					: new String[]{Shape.SHAPE_NAMES[3], Shape.SHAPE_NAMES[6]});
+			addButtons(new ButtonsSetting.Direction(), "Direction", BitToolSettingsHelper.getDirectionNames());
+			addButtons(new ButtonsSetting.BitGridTargeted(), "Target", "Bits", "Bit Grid");
+			addButtons(new ButtonsSetting.HollowShape(), "Interior", "Hollow", "Solid");
+			addButtons(new ButtonsSetting.OpenEnds(), "Ends", "Open", "Closed");
+			if (!tool.removeBits())
+				addButtons(new ButtonsSetting.OffsetShape(), "Shape Placement", "Offset", "Centered");
+			addSlider(new SliderSetting.SemiDiameter(), "Semi Diameter");
+			addSlider(new SliderSetting.WallThickness(), "Wall Thickness");
 		}
-		else if (ItemStackHelper.isChiseledArmorStack(stack))
+		else if (stack.getItem() instanceof ItemChiseledArmor armor)
 		{
-			lineCount = 4;
-			addButtonsSettings(new ButtonsSetting.ArmorMode(), "Mode", ItemChiseledArmor.MODE_TITLES);
-			addButtonsSettings(new ButtonsSetting.ArmorScale(), "Scale", ItemChiseledArmor.SCALE_TITLES);
-			addButtonsSettings(new ButtonsSetting.ArmorGridTarget(), "Collection Grid", "Blocks", "Bits");
-			addButtonsSettings(new ButtonsSetting.ArmorMovingPart(), "Moving Part", ((ItemChiseledArmor) stack.getItem()).MOVING_PART_TITLES);
+			addButtons(new ButtonsSetting.ArmorMode(), "Mode", ItemChiseledArmor.MODE_TITLES);
+			addButtons(new ButtonsSetting.ArmorScale(), "Scale", ItemChiseledArmor.SCALE_TITLES);
+			addButtons(new ButtonsSetting.ArmorGridTarget(), "Collection Grid", "Blocks", "Bits");
+			addButtons(new ButtonsSetting.ArmorMovingPart(), "Moving Part", armor.MOVING_PART_TITLES);
 		}
 	}
-	
-	protected void addSliderSetting(SliderSetting sliderSetting, String title)
+
+	private static int rowCount(ItemStack stack)
 	{
-		int x = getX();
-		int y = getY();
-		createLabel(title, x, y);
-		GuiSliderSetting slider = new GuiSliderSetting(buttonCount++, x + 13, y - 1, " Bits", sliderSetting.getMaxValue(), sliderSetting.getValue(), this);
-		sliderSetting.createElements(slider);
-		sliderSetting.addAllElements(buttonList);
-		sliderSettingList.add(sliderSetting);
-		lineCount -= 2;
+		if (ItemStackHelper.isBitWrenchStack(stack))
+			return 1;
+		if (ItemStackHelper.isModelingToolStack(stack))
+			return 3;
+		if (stack.getItem() instanceof ItemSculptingTool tool)
+			return tool.removeBits() ? 8 : 9;
+		return ItemStackHelper.isChiseledArmorStack(stack) ? 4 : 0;
 	}
-	
-	private void addButtonsSettings(ButtonsSetting buttons, String title, String... buttonTexts)
+
+	private void addButtons(ButtonsSetting setting, String title, String... texts)
 	{
-		int x = getX();
-		int y = getY();
-		createLabel(title, x, y);
-		for (int i = 0; i < buttonTexts.length; i++)
+		int x = width / 2 + 5;
+		addLabel(title, x, nextY);
+		int selected = Math.clamp(setting.getValue(), 0, texts.length - 1);
+		List<Button> buttons = new ArrayList<>(texts.length);
+		for (int index = 0; index < texts.length; index++)
 		{
-			int buttonWidth = fontRenderer.getStringWidth(buttonTexts[i]) + 6;
-			buttons.addButton(new GuiButtonSetting(buttonCount++, x, y, buttonWidth, buttonTexts[i]));
+			int option = index;
+			String text = texts[index];
+			int buttonWidth = font.width(selectedText(text)) + 6;
+			Button button = Button.builder(Component.literal(displayText(text, selected == index)), ignored ->
+			{
+				setting.select(option);
+				updateSelection(buttons, texts, option);
+			}).bounds(x, nextY, buttonWidth, 14)
+					.tooltip(Tooltip.create(Component.literal(title + ": " + text))).build();
+			buttons.add(button);
+			addControl(button);
 			x += buttonWidth + 4;
 		}
-		buttons.initButtons();
-		buttonList.addAll(buttons.getButtons());
-		buttonsSettingList.add(buttons);
+		nextY += 20;
 	}
-	
-	protected void createLabel(String title, int x, int y)
+
+	private static void updateSelection(List<Button> buttons, String[] texts, int selected)
 	{
-		GuiLabel label = new GuiLabel(fontRenderer, buttonCount, x - fontRenderer.getStringWidth(title) - 10, y + 1, width, 13, -1);
-		label.addLine(title + "");
-		labelList.add(label);
+		for (int index = 0; index < buttons.size(); index++)
+			buttons.get(index).setMessage(Component.literal(displayText(texts[index], selected == index)));
 	}
-	
-	private int getX()
+
+	private static String displayText(String text, boolean selected)
 	{
-		return width / 2 + 5;
+		return selected ? selectedText(text) : text;
 	}
-	
-	private int getY()
+
+	private static String selectedText(String text)
 	{
-		return height / 2 - lineCount * 10 + buttonsSettingList.size() * 20 + 4;
+		return "[ " + text + " ]";
 	}
-	
+
+	private void addSlider(SliderSetting setting, String title)
+	{
+		int sliderX = width / 2 + 18;
+		addLabel(title, width / 2 + 5, nextY);
+		IntSlider slider = addControl(new IntSlider(sliderX, nextY, setting, title));
+		addControl(Button.builder(Component.literal("−"), ignored -> slider.step(-1))
+				.bounds(sliderX - 15, nextY, 14, 14)
+				.tooltip(Tooltip.create(Component.literal("Decrease " + title))).build());
+		addControl(Button.builder(Component.literal("+"), ignored -> slider.step(1))
+				.bounds(sliderX + 101, nextY, 14, 14)
+				.tooltip(Tooltip.create(Component.literal("Increase " + title))).build());
+		nextY += 20;
+	}
+
+	private void addLabel(String title, int controlX, int y)
+	{
+		int labelWidth = font.width(title);
+		StringWidget label = new StringWidget(controlX - labelWidth - 10, y + 2, labelWidth, 12,
+				Component.literal(title), font);
+		addRenderableOnly(label);
+		widgets.add(label);
+	}
+
+	private <T extends AbstractWidget> T addControl(T widget)
+	{
+		addRenderableWidget(widget);
+		widgets.add(widget);
+		return widget;
+	}
+
 	@Override
-	public void drawScreen(int mouseX, int mouseY, float partialTicks)
+	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)
 	{
-		if (timer == null)
-			timer = Stopwatch.createStarted();
-		
-		drawGradientRect(0, 0, width, height, (int) (visibility * 98) << 24, (int) (visibility * 128) << 24);
-		MinecraftForge.EVENT_BUS.post(new GuiScreenEvent.BackgroundDrawnEvent(this));
-		super.drawScreen(mouseX, mouseY, partialTicks);
-		visibility = Math.min(timer.elapsed(TimeUnit.MILLISECONDS) * 0.01F, 1.0F);
-		if (closing)
-			visibility = 1 - visibility;
-		
-		if (visibility == 0)
+		float visibility = visibility();
+		int top = Math.round(visibility * 98) << 24;
+		int bottom = Math.round(visibility * 128) << 24;
+		graphics.fillGradient(0, 0, width, height, top, bottom);
+		widgets.forEach(widget -> widget.setAlpha(visibility));
+		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+	}
+
+	@Override
+	public void tick()
+	{
+		ItemStack stack = minecraft.player == null ? ItemStack.EMPTY : minecraft.player.getMainHandItem();
+		if (!ItemStackHelper.isBitToolStack(stack) && !ItemStackHelper.isChiseledArmorStack(stack))
+			requestClose();
+		if (closing && System.nanoTime() - transitionStarted >= FADE_NANOS)
+			super.onClose();
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event)
+	{
+		if (minecraft.options.keyInventory.matches(event))
 		{
-			for (SliderSetting sliderSetting : sliderSettingList)
-				sliderSetting.getSlider().mousePressed(mc, mouseX, mouseY);
-			
-			setToolValuesIfDiffrent();
-			mc.player.closeScreen();
+			requestClose();
+			return true;
+		}
+		return super.keyPressed(event);
+	}
+
+	@Override
+	public void onClose()
+	{
+		requestClose();
+	}
+
+	public void requestClose()
+	{
+		if (!closing)
+		{
+			closing = true;
+			transitionStarted = System.nanoTime();
 		}
 	}
-	
+
 	@Override
-	public void handleKeyboardInput() throws IOException
+	public boolean isPauseScreen()
 	{
-		if (!Keyboard.getEventKeyState())
+		return false;
+	}
+
+	private float visibility()
+	{
+		float progress = Math.min(1, (System.nanoTime() - transitionStarted) / (float) FADE_NANOS);
+		return closing ? 1 - progress : progress;
+	}
+
+	private static final class IntSlider extends AbstractSliderButton
+	{
+		private final SliderSetting setting;
+		private final int max;
+		private int current;
+
+		private IntSlider(int x, int y, SliderSetting setting, String title)
 		{
-			closing = !Keyboard.getEventKeyState();
-			timer = Stopwatch.createStarted();
+			super(x, y, 100, 14, Component.empty(), normalize(setting.getValue(), setting.getMaxValue()));
+			this.setting = setting;
+			max = Math.max(0, setting.getMaxValue());
+			current = Math.clamp(setting.getValue(), 0, max);
+			setTooltip(Tooltip.create(Component.literal(title), Component.literal(title + " slider")));
+			updateMessage();
 		}
-	}
-	
-	@Override
-	protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException
-	{
-		super.mouseClicked(mouseX, mouseY, mouseButton);
-		setToolValuesIfDiffrent();
-	}
-	
-	@Override
-	protected void actionPerformed(GuiButton button) throws IOException
-	{
-		for (ButtonsSetting buttonsSetting : buttonsSettingList)
+
+		private void step(int amount)
 		{
-			for (int i = 0; i < buttonsSetting.buttons.size(); i++)
-			{
-				GuiButtonBase button2 = buttonsSetting.buttons.get(i);
-				if (button2.id == button.id)
-				{
-					for (int i2 = 0; i2 < buttonsSetting.buttons.size(); i2++)
-						buttonsSetting.buttons.get(i2).selected = false;
-					
-					button2.selected = true;
-				}
-			}
+			setValue(normalize(Math.clamp(current + amount, 0, max), max));
 		}
-		for (SliderSetting sliderSetting : sliderSettingList)
-			sliderSetting.increment(button);
-		
-	}
-	
-	private void setToolValuesIfDiffrent()
-	{
-		for (ButtonsSetting buttonsSetting : buttonsSettingList)
-			buttonsSetting.setValueIfDiffrent();
-		
-		for (SliderSetting sliderSetting : sliderSettingList)
-			sliderSetting.setValueIfDiffrent();
-	}
-	
-	@Override
-	public void onChangeSliderValue(GuiSlider slider)
-	{
-		setToolValuesIfDiffrent();
-	}
-	
-	protected class GuiButtonSetting extends GuiButtonSelect
-	{
-		private List<GuiButtonSetting> buttons;
-		
-		public GuiButtonSetting(int buttonId, int x, int y, int width, String text)
-		{
-			super(buttonId, x, y, width, 12, text, "", -16726016, -8882056);
-		}
-		
+
 		@Override
-		protected void drawCustomRect()
+		protected void updateMessage()
 		{
-			boolean noneElseHovered = true;
-			for (GuiButtonSetting button : buttons)
-			{
-				if (id != button.id && button.isMouseOver())
-				{
-					noneElseHovered = false;
-					break;
-				}
-			}
-			boolean selected = (this.selected && noneElseHovered) || isMouseOver();
-			drawRect(x, y, x + width, y + height, selected ? colorFirst : colorSecond);
+			setMessage(Component.literal(current + " Bits"));
 		}
-		
-		public void setButtonList(List<GuiButtonSetting> buttons)
-		{
-			this.buttons = buttons;
-		}
-		
-	}
-	
-	protected class GuiSliderSetting extends GuiSlider
-	{
-		
-		public GuiSliderSetting(int id, int xPos, int yPos, String suf, double maxVal, double currentVal, ISlider par)
-		{
-			super(id, xPos, yPos, 100, 14, "", suf, 0, maxVal, currentVal, false, true, par);
-		}
-		
+
 		@Override
-		protected void mouseDragged(Minecraft mc, int mouseX, int mouseY)
+		protected void applyValue()
 		{
-			if (!visible)
-				return;
-			
-			if (dragging)
-			{
-				sliderValue = (mouseX - (x + 4)) / (float)(width - 8);
-				updateSlider();
-			}
-			GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-			GuiUtils.drawContinuousTexturedBox(BUTTON_TEXTURES, x + (int)(sliderValue * (width - 8)), y, 0, 66, 8, height, 200, 20, 2, 3, 2, 2, zLevel);
+			current = max == 0 ? 0 : (int) Math.round(value * max);
+			setting.set(current);
 		}
-		
+
+		private static double normalize(int value, int max)
+		{
+			return max <= 0 ? 0 : Math.clamp(value, 0, max) / (double) max;
+		}
 	}
-	
 }

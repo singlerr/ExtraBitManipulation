@@ -1,29 +1,28 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import com.phylogeny.extrabitmanipulation.network.ModPacket;
+import net.minecraft.network.FriendlyByteBuf;
 
-public abstract class PacketBoolean implements IMessage
-{
-	protected boolean value;
-	
-	public PacketBoolean() {}
-	
-	public PacketBoolean(boolean value)
-	{
-		this.value = value;
-	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
-	{
-		buffer.writeBoolean(value);
-	}
-	
-	@Override
-	public void fromBytes(ByteBuf buffer)
-	{
-		value = buffer.readBoolean();
-	}
-	
+public abstract class PacketBoolean extends ModPacket {
+    protected boolean value;
+
+    protected PacketBoolean() {}
+
+    protected PacketBoolean(boolean value) {
+        this.value = value;
+    }
+
+    protected PacketBoolean(FriendlyByteBuf buffer) {
+        read(buffer);
+    }
+
+    @Override
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeBoolean(value);
+    }
+
+    @Override
+    public void read(FriendlyByteBuf buffer) {
+        value = buffer.readBoolean();
+    }
 }

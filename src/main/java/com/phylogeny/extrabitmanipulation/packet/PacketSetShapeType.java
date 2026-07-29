@@ -1,60 +1,49 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
+import com.phylogeny.extrabitmanipulation.network.ModPacket;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
 
-public class PacketSetShapeType implements IMessage
-{
-	private boolean isCurved;
-	private int shapeType;
-	
-	public PacketSetShapeType() {}
-	
-	public PacketSetShapeType(boolean isCurved, int shapeType)
-	{
-		this.isCurved = isCurved;
-		this.shapeType = shapeType;
-	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
-	{
-		buffer.writeBoolean(isCurved);
-		buffer.writeInt(shapeType);
-	}
-	
-	@Override
-	public void fromBytes(ByteBuf buffer)
-	{
-		isCurved = buffer.readBoolean();
-		shapeType = buffer.readInt();
-	}
-	
-	public static class Handler implements IMessageHandler<PacketSetShapeType, IMessage>
-	{
-		@Override
-		public IMessage onMessage(final PacketSetShapeType message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					BitToolSettingsHelper.setShapeType(player, player.getHeldItemMainhand(), message.isCurved, message.shapeType, null);
-				}
-			});
-			return null;
-		}
-		
-	}
-	
+public class PacketSetShapeType extends ModPacket {
+    public static final CustomPacketPayload.Type<PacketSetShapeType> TYPE = type("set_shape_type");
+    public static final StreamCodec<RegistryFriendlyByteBuf, PacketSetShapeType> STREAM_CODEC =
+            CustomPacketPayload.codec(PacketSetShapeType::write, PacketSetShapeType::new);
+
+    private boolean curved;
+    private int shapeType;
+
+    public PacketSetShapeType(boolean curved, int shapeType) {
+        this.curved = curved;
+        this.shapeType = shapeType;
+    }
+
+    private PacketSetShapeType(FriendlyByteBuf buffer) {
+        read(buffer);
+    }
+
+    @Override
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeBoolean(curved);
+        buffer.writeInt(shapeType);
+    }
+
+    @Override
+    public void read(FriendlyByteBuf buffer) {
+        curved = buffer.readBoolean();
+        shapeType = buffer.readInt();
+    }
+
+    @Override
+    public void server(ServerPlayer player) {
+        BitToolSettingsHelper.setShapeType(player, player.getMainHandItem(), curved, shapeType, null);
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
 }

@@ -3,38 +3,10 @@ package com.phylogeny.extrabitmanipulation.item;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
-import javax.annotation.Nullable;
-
-import mod.chiselsandbits.api.APIExceptions.CannotBeChiseled;
-import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
-import mod.chiselsandbits.api.APIExceptions.SpaceOccupied;
-import mod.chiselsandbits.api.IBitAccess;
-import mod.chiselsandbits.api.IBitBrush;
-import mod.chiselsandbits.api.IChiselAndBitsAPI;
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.util.ITooltipFlag;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
-import net.minecraft.init.Items;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumActionResult;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.text.TextComponentString;
-import net.minecraft.world.World;
-import net.minecraftforge.fluids.Fluid;
-import net.minecraftforge.fluids.FluidRegistry;
-
-import org.apache.commons.lang3.StringUtils;
-
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
 import com.phylogeny.extrabitmanipulation.config.ConfigReplacementBits;
 import com.phylogeny.extrabitmanipulation.helper.BitIOHelper;
@@ -44,132 +16,158 @@ import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper.ModelRead
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper.ModelWriteData;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.init.KeyBindingsExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.init.PacketRegistration;
 import com.phylogeny.extrabitmanipulation.packet.PacketCreateModel;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+import mod.chiselsandbits.api.APIExceptions.CannotBeChiseled;
+import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
+import mod.chiselsandbits.api.APIExceptions.SpaceOccupied;
+import mod.chiselsandbits.api.IBitAccess;
+import mod.chiselsandbits.api.IBitBrush;
+import mod.chiselsandbits.api.IChiselAndBitsAPI;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 
 public class ItemModelingTool extends ItemBitToolBase
 {
 	public static final String[] AREA_MODE_TITLES = new String[]{"Centered", "Corner", "Drawn"};
 	public static final String[] SNAP_MODE_TITLES = new String[]{"Off", "Snap-to-Chunk XZ", "Snap-to-Chunk XYZ"};
-	
+
 	public ItemModelingTool(String name)
 	{
 		super(name);
 	}
-	
-	public NBTTagCompound initialize(ItemStack stack, ModelReadData modelingData)
+
+	public CompoundTag initialize(ItemStack stack, ModelReadData modelingData)
 	{
-		NBTTagCompound nbt = ItemStackHelper.initNBT(stack);
+		CompoundTag nbt = ItemStackHelper.initNBT(stack);
 		initInt(nbt, NBTKeys.MODEL_AREA_MODE, modelingData.getAreaMode());
 		initInt(nbt, NBTKeys.MODEL_SNAP_MODE, modelingData.getSnapMode());
 		initBoolean(nbt, NBTKeys.MODEL_GUI_OPEN, modelingData.getGuiOpen());
+		ItemStackHelper.setNBT(stack, nbt);
 		return nbt;
 	}
-	
+
 	@Override
-	public EnumActionResult onItemUse(EntityPlayer player, World world,
-			BlockPos pos, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ)
+	public InteractionResult useOn(UseOnContext context)
 	{
-		ItemStack stack = player.getHeldItem(hand);
-		if (world.isRemote && stack.hasTagCompound())
+		Player player = context.getPlayer();
+		if (player == null)
+			return InteractionResult.PASS;
+
+		ItemStack stack = context.getItemInHand();
+		CompoundTag nbt = ItemStackHelper.getNBT(stack);
+		if (context.getLevel().isClientSide() && nbt != null)
 		{
-			@SuppressWarnings("null")
-			ModelWriteData modelingData = new ModelWriteData(stack.getTagCompound().getBoolean(NBTKeys.BIT_MAPS_PER_TOOL));
-			if (createModel(stack, player, world, pos, facing, modelingData) == EnumActionResult.SUCCESS)
-				ExtraBitManipulation.packetNetwork.sendToServer(new PacketCreateModel(pos, facing, modelingData));
+			ModelWriteData modelingData = new ModelWriteData(nbt.getBooleanOr(NBTKeys.BIT_MAPS_PER_TOOL, false));
+			if (createModel(stack, player, context.getLevel(), context.getClickedPos(), context.getClickedFace(), modelingData)
+					== InteractionResult.SUCCESS)
+				PacketRegistration.sendToServer(new PacketCreateModel(context.getClickedPos(), context.getClickedFace(), modelingData));
 		}
-		return EnumActionResult.SUCCESS;
+		return InteractionResult.SUCCESS;
 	}
-	
-	public EnumActionResult createModel(ItemStack stack, EntityPlayer player, World world, BlockPos pos, EnumFacing facing, ModelWriteData modelingData)
+
+	public InteractionResult createModel(ItemStack stack, Player player, Level level, BlockPos pos,
+			Direction facing, ModelWriteData modelingData)
 	{
-		if (!stack.hasTagCompound())
-			return EnumActionResult.FAIL;
-		
-		if (!world.getBlockState(pos).getBlock().isReplaceable(world, pos))
+		CompoundTag nbt = ItemStackHelper.getNBT(stack);
+		if (nbt == null)
+			return InteractionResult.FAIL;
+
+		if (!level.getBlockState(pos).canBeReplaced())
 		{
-			pos = pos.offset(facing);
-			if (!world.isAirBlock(pos))
-				return EnumActionResult.FAIL;
+			pos = pos.relative(facing);
+			if (!level.isEmptyBlock(pos))
+				return InteractionResult.FAIL;
 		}
-		world.setBlockToAir(pos);
+		level.removeBlock(pos, false);
 		IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.apiInstance;
-		NBTTagCompound nbt = ItemStackHelper.getNBT(stack);
-		if (!nbt.hasKey(NBTKeys.SAVED_STATES))
-			return EnumActionResult.FAIL;
-		
-		Map<IBlockState, Integer> stateMap = new HashMap<IBlockState, Integer>();
-		IBlockState[][][] stateArray = new IBlockState[16][16][16];
+		if (!nbt.contains(NBTKeys.SAVED_STATES))
+			return InteractionResult.FAIL;
+
+		Map<BlockState, Integer> stateMap = new HashMap<>();
+		BlockState[][][] stateArray = new BlockState[16][16][16];
 		BitIOHelper.readStatesFromNBT(nbt, stateMap, stateArray);
-		Map<IBlockState, ArrayList<BitCount>> stateToBitCountArray = new HashMap<IBlockState, ArrayList<BitCount>>();
-		Map<IBitBrush, Integer> bitMap = new HashMap<IBitBrush, Integer>();
-		Map<IBlockState, Integer> missingBitMap = mapBitsToStates(api, modelingData.getReplacementBitsUnchiselable(),
-				modelingData.getReplacementBitsInsufficient(), BitInventoryHelper.getInventoryBitCounts(api, player), stateMap, stateToBitCountArray,
-				modelingData.getStateToBitMap(api, stack), modelingData.getBlockToBitMap(api, stack), bitMap, player.capabilities.isCreativeMode);
+		Map<BlockState, ArrayList<BitCount>> stateToBitCountArray = new HashMap<>();
+		Map<IBitBrush, Integer> bitMap = new HashMap<>();
+		Map<BlockState, Integer> missingBitMap = mapBitsToStates(api, modelingData.getReplacementBitsUnchiselable(),
+				modelingData.getReplacementBitsInsufficient(), BitInventoryHelper.getInventoryBitCounts(api, player), stateMap,
+				stateToBitCountArray, modelingData.getStateToBitMap(api, stack), modelingData.getBlockToBitMap(api, stack),
+				bitMap, player.getAbilities().instabuild);
 		if (!missingBitMap.isEmpty())
 		{
-			if (world.isRemote)
+			if (level.isClientSide())
 			{
-				int missingBitCount = 0;
-				for (IBlockState state : missingBitMap.keySet())
-					missingBitCount += missingBitMap.get(state);
-				
+				int missingBitCount = missingBitMap.values().stream().mapToInt(Integer::intValue).sum();
 				sendMessage(player, "Missing " + missingBitCount + " bits to represent the following blocks:");
-				for (IBlockState state : missingBitMap.keySet())
-				{
-					String name = getBlockName(state, new ItemStack(state.getBlock(), 1, state.getBlock().getMetaFromState(state)));
-					sendMessage(player, "  " + missingBitMap.get(state) + " - " + name);
-				}
+				for (Map.Entry<BlockState, Integer> entry : missingBitMap.entrySet())
+					sendMessage(player, "  " + entry.getValue() + " - " + getBlockName(api, entry.getKey()));
 			}
-			return EnumActionResult.FAIL;
+			return InteractionResult.FAIL;
 		}
-		return createModel(player, world, pos, stack, api, stateArray, stateToBitCountArray, bitMap);
+		return createModel(player, level, pos, stack, api, stateArray, stateToBitCountArray, bitMap);
 	}
-	
-	private EnumActionResult createModel(EntityPlayer player, World world, BlockPos pos, ItemStack stack, IChiselAndBitsAPI api, IBlockState[][][] stateArray,
-			Map<IBlockState, ArrayList<BitCount>> stateToBitCountArray, Map<IBitBrush, Integer> bitMap)
+
+	private InteractionResult createModel(Player player, Level level, BlockPos pos, ItemStack stack,
+			IChiselAndBitsAPI api, BlockState[][][] stateArray,
+			Map<BlockState, ArrayList<BitCount>> stateToBitCountArray, Map<IBitBrush, Integer> bitMap)
 	{
 		IBitAccess bitAccess;
 		try
 		{
-			bitAccess = api.getBitAccess(world, pos);
+			bitAccess = api.getBitAccess(level, pos);
 		}
-		catch (CannotBeChiseled e)
+		catch (CannotBeChiseled ignored)
 		{
-			e.printStackTrace();
-			return EnumActionResult.FAIL;
+			return InteractionResult.FAIL;
 		}
+
 		try
 		{
 			api.beginUndoGroup(player);
-			if (!createModel(player, world, stack, stateArray, stateToBitCountArray, bitAccess))
-				return EnumActionResult.FAIL;
-			
+			if (!createModel(player, level, stack, stateArray, stateToBitCountArray, bitAccess))
+				return InteractionResult.FAIL;
 			bitAccess.commitChanges(true);
 		}
 		finally
 		{
 			api.endUndoGroup(player);
 		}
-		if (!world.isRemote && !player.capabilities.isCreativeMode)
+
+		if (!level.isClientSide() && !player.getAbilities().instabuild)
 		{
-			for (IBitBrush bit : bitMap.keySet())
-			{
-				BitInventoryHelper.removeOrAddInventoryBits(api, player, bit.getItemStack(1), bitMap.get(bit).intValue(), false);
-				player.inventoryContainer.detectAndSendChanges();
-			}
+			for (Map.Entry<IBitBrush, Integer> entry : bitMap.entrySet())
+				BitInventoryHelper.removeOrAddInventoryBits(api, player, entry.getKey().getItemStack(1), entry.getValue(), false);
+			player.containerMenu.broadcastChanges();
 		}
 		damageTool(stack, player);
-		return EnumActionResult.SUCCESS;
+		return InteractionResult.SUCCESS;
 	}
-	
-	public boolean createModel(EntityPlayer player, World world, ItemStack stack, IBlockState[][][] stateArray,
-			Map<IBlockState, ArrayList<BitCount>> stateToBitCountArray, IBitAccess bitAccess)
+
+	public boolean createModel(Player player, Level level, ItemStack stack, BlockState[][][] stateArray,
+			Map<BlockState, ArrayList<BitCount>> stateToBitCountArray, IBitAccess bitAccess)
 	{
 		if (!ItemStackHelper.hasKey(stack, NBTKeys.SAVED_STATES))
 			return false;
-		
+
 		for (int i = 0; i < 16; i++)
 		{
 			for (int j = 0; j < 16; j++)
@@ -179,26 +177,29 @@ public class ItemModelingTool extends ItemBitToolBase
 					try
 					{
 						IBitBrush bit = null;
-						IBlockState state = stateArray[i][j][k];
-						if (!state.equals(Blocks.AIR.getDefaultState()))
+						BlockState state = stateArray[i][j][k];
+						if (!state.isAir())
 						{
-							for (BitCount bitCount : stateToBitCountArray.get(state))
+							List<BitCount> bitCounts = stateToBitCountArray.get(state);
+							if (bitCounts != null)
 							{
-								if (bitCount.count > 0)
+								for (BitCount bitCount : bitCounts)
 								{
-									bitCount.count--;
-									bit = bitCount.bit;
-									break;
+									if (bitCount.count > 0)
+									{
+										bitCount.count--;
+										bit = bitCount.bit;
+										break;
+									}
 								}
 							}
 						}
 						bitAccess.setBitAt(i, j, k, bit);
 					}
-					catch (SpaceOccupied e)
+					catch (SpaceOccupied ignored)
 					{
-						if (world != null && world.isRemote)
+						if (level != null && level.isClientSide())
 							sendMessage(player, "Multipart(s) are in the way.");
-						
 						return false;
 					}
 				}
@@ -206,50 +207,55 @@ public class ItemModelingTool extends ItemBitToolBase
 		}
 		return true;
 	}
-	
-	public Map<IBlockState, Integer> mapBitsToStates(IChiselAndBitsAPI api, ConfigReplacementBits replacementBitsUnchiselable,
-			ConfigReplacementBits replacementBitsInsufficient, Map<Integer, Integer> inventoryBitCounts, Map<IBlockState, Integer> stateMap,
-			Map<IBlockState, ArrayList<BitCount>> stateToBitCountArray, Map<IBlockState, IBitBrush> manualStateToBitMap,
-			Map<IBlockState, IBitBrush> manualBlockToBitMap, Map<IBitBrush, Integer> bitMap, boolean isCreative)
+
+	public Map<BlockState, Integer> mapBitsToStates(IChiselAndBitsAPI api,
+			ConfigReplacementBits replacementBitsUnchiselable, ConfigReplacementBits replacementBitsInsufficient,
+			Map<Integer, Integer> inventoryBitCounts, Map<BlockState, Integer> stateMap,
+			Map<BlockState, ArrayList<BitCount>> stateToBitCountArray, Map<BlockState, IBitBrush> manualStateToBitMap,
+			Map<BlockState, IBitBrush> manualBlockToBitMap, Map<IBitBrush, Integer> bitMap, boolean isCreative)
 	{
-		Map<IBlockState, Integer> missingBitMap = new HashMap<IBlockState, Integer>();
-		Map<IBlockState, Integer> skippedStatesMap = new HashMap<IBlockState, Integer>();
-		Map<IBlockState, ArrayList<BitCount>> skippedBitCountArrayMap = new HashMap<IBlockState, ArrayList<BitCount>>();
+		Map<BlockState, Integer> missingBitMap = new HashMap<>();
+		Map<BlockState, Integer> skippedStatesMap = new HashMap<>();
+		Map<BlockState, ArrayList<BitCount>> skippedBitCountArrayMap = new HashMap<>();
 		for (int pass = 0; pass < 2; pass++)
 		{
-			for (IBlockState state : stateMap.keySet())
+			for (BlockState state : stateMap.keySet())
 			{
 				if (pass == 1 && !skippedStatesMap.containsKey(state))
 					continue;
-				
+
 				int bitCount = stateMap.get(state);
-				ArrayList<BitCount> bitCountArray = pass == 1 ? skippedBitCountArrayMap.get(state) : new ArrayList<BitCount>();
+				ArrayList<BitCount> bitCountArray = pass == 1 ? skippedBitCountArrayMap.get(state) : new ArrayList<>();
 				int remainingBitCount = pass == 1 ? skippedStatesMap.get(state) : 0;
 				try
 				{
 					if (pass == 0)
-						remainingBitCount = addBitCountObject(bitCountArray, bitMap, inventoryBitCounts, manualStateToBitMap.containsKey(state)
-								? manualStateToBitMap.get(state) : (manualBlockToBitMap.containsKey(state.getBlock().getDefaultState())
-												? manualBlockToBitMap.get(state.getBlock().getDefaultState()) : api.createBrushFromState(state)),
-												bitCount, isCreative);
+					{
+						BlockState defaultState = state.getBlock().defaultBlockState();
+						IBitBrush bit = manualStateToBitMap.containsKey(state) ? manualStateToBitMap.get(state)
+								: manualBlockToBitMap.containsKey(defaultState) ? manualBlockToBitMap.get(defaultState)
+								: api.createBrushFromState(state);
+						remainingBitCount = addBitCountObject(bitCountArray, bitMap, inventoryBitCounts,
+								bit, bitCount, isCreative);
+					}
 					if (remainingBitCount > 0)
 					{
 						remainingBitCount = getReplacementBit(api, replacementBitsInsufficient, bitMap,
 								inventoryBitCounts, bitCountArray, remainingBitCount, isCreative, pass);
 						if (remainingBitCount < 0)
 						{
-							skippedStatesMap.put(state, remainingBitCount * -1);
+							skippedStatesMap.put(state, -remainingBitCount);
 							skippedBitCountArrayMap.put(state, bitCountArray);
 						}
 					}
 				}
-				catch (InvalidBitItem e)
+				catch (InvalidBitItem ignored)
 				{
 					remainingBitCount = getReplacementBit(api, replacementBitsUnchiselable, bitMap,
 							inventoryBitCounts, bitCountArray, bitCount, isCreative, pass);
 					if (remainingBitCount < 0)
 					{
-						skippedStatesMap.put(state, remainingBitCount * -1);
+						skippedStatesMap.put(state, -remainingBitCount);
 						skippedBitCountArrayMap.put(state, bitCountArray);
 					}
 				}
@@ -262,48 +268,56 @@ public class ItemModelingTool extends ItemBitToolBase
 		}
 		return missingBitMap;
 	}
-	
-	private int getReplacementBit(IChiselAndBitsAPI api, ConfigReplacementBits replacementBitsConfig, Map<IBitBrush, Integer> bitMap,
-			Map<Integer, Integer> inventoryBitCounts, ArrayList<BitCount> bitCountArray, int remainingBitCount, boolean isCreative, int pass)
+
+	private int getReplacementBit(IChiselAndBitsAPI api, ConfigReplacementBits replacementBitsConfig,
+			Map<IBitBrush, Integer> bitMap, Map<Integer, Integer> inventoryBitCounts,
+			ArrayList<BitCount> bitCountArray, int remainingBitCount, boolean isCreative, int pass)
 	{
 		if (pass == 0 && replacementBitsConfig.useDefaultReplacementBit())
 		{
 			try
 			{
 				remainingBitCount = addBitCountObject(bitCountArray, bitMap, inventoryBitCounts,
-						api.createBrush(replacementBitsConfig.getDefaultReplacementBit().getDefaultValue()), remainingBitCount, isCreative);
+						api.createBrush(replacementBitsConfig.getDefaultReplacementBit().getDefaultValue()),
+						remainingBitCount, isCreative);
 			}
-			catch (InvalidBitItem e) {}
+			catch (InvalidBitItem ignored)
+			{
+			}
 		}
 		if (remainingBitCount > 0 && replacementBitsConfig.useAnyBitsAsReplacements())
 		{
 			if (pass == 0)
 				return -remainingBitCount;
-			
+
 			try
 			{
-				for (Integer stateID : inventoryBitCounts.keySet())
+				for (Integer stateId : inventoryBitCounts.keySet())
 				{
 					remainingBitCount = addBitCountObject(bitCountArray, bitMap, inventoryBitCounts,
-							api.createBrushFromState(Block.getStateById(stateID)), remainingBitCount, isCreative);
+							api.createBrushFromState(Block.stateById(stateId)), remainingBitCount, isCreative);
 					if (remainingBitCount == 0)
 						break;
 				}
 			}
-			catch (InvalidBitItem e) {}
+			catch (InvalidBitItem ignored)
+			{
+			}
 		}
-		if (remainingBitCount > 0 && (replacementBitsConfig.useAirAsReplacement()))
+		if (remainingBitCount > 0 && replacementBitsConfig.useAirAsReplacement())
 		{
 			try
 			{
 				remainingBitCount = addBitCountObject(bitCountArray, bitMap, inventoryBitCounts,
-						api.createBrush(null), remainingBitCount, isCreative);
+						api.createBrush(ItemStack.EMPTY), remainingBitCount, isCreative);
 			}
-			catch (InvalidBitItem e) {}
+			catch (InvalidBitItem ignored)
+			{
+			}
 		}
 		return remainingBitCount;
 	}
-	
+
 	private int addBitCountObject(ArrayList<BitCount> bitCountArray, Map<IBitBrush, Integer> bitMap,
 			Map<Integer, Integer> inventoryBitCounts, IBitBrush bit, int bitCount, boolean isCreative)
 	{
@@ -313,148 +327,135 @@ public class ItemModelingTool extends ItemBitToolBase
 			return 0;
 		}
 		boolean hasBitSurvival = inventoryBitCounts.containsKey(bit.getStateID()) && !isCreative;
-		int inventoryBitCount = isCreative ? Integer.MAX_VALUE : (hasBitSurvival ? inventoryBitCounts.get(bit.getStateID()) : 0);
+		int inventoryBitCount = isCreative ? Integer.MAX_VALUE
+				: hasBitSurvival ? inventoryBitCounts.get(bit.getStateID()) : 0;
 		if (inventoryBitCount > 0)
 		{
 			int bitCount2 = Math.min(inventoryBitCount, bitCount);
 			bitCountArray.add(new BitCount(bit, bitCount2));
 			bitCount -= bitCount2;
-			bitMap.put(bit, bitCount2 + (bitMap.containsKey(bit) ? bitMap.get(bit) : 0));
+			bitMap.merge(bit, bitCount2, Integer::sum);
 			if (hasBitSurvival)
 				inventoryBitCounts.put(bit.getStateID(), inventoryBitCount - bitCount2);
 		}
 		return bitCount;
 	}
-	
-	private void sendMessage(EntityPlayer player, String message)
+
+	private static void sendMessage(Player player, String message)
 	{
-		player.sendMessage(new TextComponentString(message));
+		player.sendSystemMessage(Component.literal(message));
 	}
-	
-	private String getBlockName(IBlockState state, ItemStack blockStack)
+
+	private static String getBlockName(IChiselAndBitsAPI api, BlockState state)
 	{
-		String name = state.getBlock().getUnlocalizedName();
-		if (blockStack.getItem() != null)
-		{
-			name = blockStack.getDisplayName();
-		}
-		else if (state.getMaterial().isLiquid())
-		{
-			Fluid fluid = FluidRegistry.lookupFluidForBlock(state.getBlock());
-			if (fluid != null)
-				name = StringUtils.capitalize(fluid.getName());
-		}
-		else
-		{
-			Item item = Item.getItemFromBlock(state.getBlock());
-			if (item != Items.AIR)
-				name = item.toString();
-		}
-		return name;
+		ItemStack blockStack = api.getItemStackForState(state);
+		if (!blockStack.isEmpty())
+			return blockStack.getHoverName().getString();
+
+		String path = !state.getFluidState().isEmpty()
+				? BuiltInRegistries.FLUID.getKey(state.getFluidState().getType()).getPath()
+				: BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+		String[] words = path.replace('_', ' ').split(" ");
+		for (int i = 0; i < words.length; i++)
+			if (!words[i].isEmpty())
+				words[i] = words[i].substring(0, 1).toUpperCase(Locale.ROOT) + words[i].substring(1);
+		return String.join(" ", words);
 	}
-	
+
 	@Override
-	public void addInformation(ItemStack stack, @Nullable World worldIn, List<String> tooltip, ITooltipFlag flag)
+	@Environment(EnvType.CLIENT)
+	public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display,
+			Consumer<Component> builder, TooltipFlag flag)
 	{
-		boolean shiftDown = GuiScreen.isShiftKeyDown();
-		boolean ctrlDown = GuiScreen.isCtrlKeyDown();
+		List<String> tooltip = new ArrayList<>();
+		boolean shiftDown = Minecraft.getInstance().hasShiftDown();
+		boolean ctrlDown = Minecraft.getInstance().hasControlDown();
 		addColorInformation(tooltip, shiftDown);
-		NBTTagCompound nbt = stack.getTagCompound();
+		CompoundTag nbt = ItemStackHelper.getNBT(stack);
 		int areaMode = BitToolSettingsHelper.getModelAreaMode(nbt);
 		int snapMode = BitToolSettingsHelper.getModelSnapMode(nbt);
 		if (!ctrlDown || shiftDown)
-		{
 			tooltip.add(colorSettingText(BitToolSettingsHelper.getModelAreaModeText(areaMode), Configs.modelAreaMode));
-		}
 		if (shiftDown)
 		{
 			tooltip.add(colorSettingText(BitToolSettingsHelper.getModelSnapModeText(snapMode), Configs.modelSnapMode));
 			tooltip.add(colorSettingText(BitToolSettingsHelper.getModelGuiOpenText(nbt), Configs.modelGuiOpen));
 		}
-		else
+		else if (ctrlDown)
 		{
-			if (ctrlDown)
+			if (areaMode == 2)
 			{
-				if (areaMode == 2)
-				{
-					tooltip.add("Left click a block, drag to");
-					tooltip.add("    another block, then release");
-					tooltip.add("    to read all intersecting");
-					tooltip.add("    block states.");
-				}
-				else
-				{
-					tooltip.add("Left click a block to read all");
-					String readText = "    block states in an area";
-					if (areaMode == 0)
-					{
-						tooltip.add(readText);
-						tooltip.add("    centered on the nearest");
-					}
-					else
-					{
-						tooltip.add(readText + " that");
-						tooltip.add("    faces away from the player");
-						tooltip.add("    and has one of its corners");
-						tooltip.add("    positioned on the nearest");
-					}
-					tooltip.add("    block grid vertex.");
-					if (snapMode > 0)
-					{
-						tooltip.add("    (the area will snap in the");
-						if (snapMode == 1)
-						{
-							tooltip.add("    XZ axes to the 2D chuck");
-						}
-						else
-						{
-							tooltip.add("    XYZ axes to the 3D chuck");
-						}
-						tooltip.add("    containing the block looked at)");
-					}
-				}
-				
-				tooltip.add("Right click to create model block.");
-				tooltip.add("");
-				String shiftText = getColoredKeyBindText(KeyBindingsExtraBitManipulation.SHIFT);
-				if (KeyBindingsExtraBitManipulation.OPEN_BIT_MAPPING_GUI.getKeyBinding().isSetToDefaultValue())
-				{
-					tooltip.add(shiftText + " right click to open");
-					tooltip.add("    mapping/preview GUI.");
-				}
-				else
-				{
-					tooltip.add(shiftText + " right click or press " + KeyBindingsExtraBitManipulation.OPEN_BIT_MAPPING_GUI.getText());
-					tooltip.add("    to open mapping/preview GUI.");
-				}
-				tooltip.add(shiftText + " mouse wheel to cycle");
-				tooltip.add("    area modes.");
-				tooltip.add("");
-				String controlText = getColoredKeyBindText(KeyBindingsExtraBitManipulation.CONTROL);
-				tooltip.add(controlText + " right click to toggle GUI");
-				tooltip.add("    opening upon model read.");
-				tooltip.add(controlText + " mouse wheel to");
-				tooltip.add("    cycle chunk snap mode.");
-				addKeybindReminders(tooltip, KeyBindingsExtraBitManipulation.SHIFT, KeyBindingsExtraBitManipulation.CONTROL);
+				tooltip.add("Left click a block, drag to");
+				tooltip.add("    another block, then release");
+				tooltip.add("    to read all intersecting");
+				tooltip.add("    block states.");
 			}
 			else
 			{
-				addKeyInformation(tooltip, true);
+				tooltip.add("Left click a block to read all");
+				String readText = "    block states in an area";
+				if (areaMode == 0)
+				{
+					tooltip.add(readText);
+					tooltip.add("    centered on the nearest");
+				}
+				else
+				{
+					tooltip.add(readText + " that");
+					tooltip.add("    faces away from the player");
+					tooltip.add("    and has one of its corners");
+					tooltip.add("    positioned on the nearest");
+				}
+				tooltip.add("    block grid vertex.");
+				if (snapMode > 0)
+				{
+					tooltip.add("    (the area will snap in the");
+					tooltip.add(snapMode == 1 ? "    XZ axes to the 2D chuck" : "    XYZ axes to the 3D chuck");
+					tooltip.add("    containing the block looked at)");
+				}
 			}
+
+			tooltip.add("Right click to create model block.");
+			tooltip.add("");
+			String shiftText = getColoredKeyBindText(KeyBindingsExtraBitManipulation.SHIFT);
+			if (KeyBindingsExtraBitManipulation.OPEN_BIT_MAPPING_GUI.getKeyBinding().isDefault())
+			{
+				tooltip.add(shiftText + " right click to open");
+				tooltip.add("    mapping/preview GUI.");
+			}
+			else
+			{
+				tooltip.add(shiftText + " right click or press " + KeyBindingsExtraBitManipulation.OPEN_BIT_MAPPING_GUI.getText());
+				tooltip.add("    to open mapping/preview GUI.");
+			}
+			tooltip.add(shiftText + " mouse wheel to cycle");
+			tooltip.add("    area modes.");
+			tooltip.add("");
+			String controlText = getColoredKeyBindText(KeyBindingsExtraBitManipulation.CONTROL);
+			tooltip.add(controlText + " right click to toggle GUI");
+			tooltip.add("    opening upon model read.");
+			tooltip.add(controlText + " mouse wheel to");
+			tooltip.add("    cycle chunk snap mode.");
+			addKeybindReminders(tooltip, KeyBindingsExtraBitManipulation.SHIFT, KeyBindingsExtraBitManipulation.CONTROL);
 		}
+		else
+		{
+			addKeyInformation(tooltip, true);
+		}
+		tooltip.forEach(line -> builder.accept(Component.literal(line)));
 	}
-	
+
 	public static class BitCount
 	{
 		private IBitBrush bit;
 		private int count;
-		
+
 		public BitCount(IBitBrush bit, int count)
 		{
 			this.bit = bit;
 			this.count = count;
 		}
-		
+
 		public IBitBrush getBit()
 		{
 			return bit;
@@ -469,7 +470,5 @@ public class ItemModelingTool extends ItemBitToolBase
 		{
 			return count;
 		}
-		
 	}
-	
 }

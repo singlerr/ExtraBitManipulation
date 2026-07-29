@@ -21,6 +21,21 @@ public class ConfigShapeRender extends ConfigNamed
 		this.greenDefault = greenDefault;
 		this.blueDefault = blueDefault;
 		this.lineWidthDefault = lineWidthDefault;
+		apply(renderOuterShapeDefault, renderInnerShapeDefault, outerShapeAlphaDefault,
+				innerShapeAlphaDefault, redDefault, greenDefault, blueDefault, lineWidthDefault);
+	}
+
+	public void apply(boolean renderOuterShape, boolean renderInnerShape, int outerShapeAlpha,
+			int innerShapeAlpha, int red, int green, int blue, float lineWidth)
+	{
+		this.renderOuterShape = renderOuterShape;
+		this.renderInnerShape = renderInnerShape;
+		this.outerShapeAlpha = outerShapeAlpha / 255.0F;
+		this.innerShapeAlpha = innerShapeAlpha / 255.0F;
+		this.red = red / 255.0F;
+		this.green = green / 255.0F;
+		this.blue = blue / 255.0F;
+		this.lineWidth = lineWidth;
 	}
 	
 	public boolean getRenderOuterShapeDefault()

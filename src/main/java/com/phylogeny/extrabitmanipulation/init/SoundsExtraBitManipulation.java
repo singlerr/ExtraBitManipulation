@@ -1,36 +1,36 @@
 package com.phylogeny.extrabitmanipulation.init;
 
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.audio.PositionedSoundRecord;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.SoundEvent;
-import net.minecraftforge.event.RegistryEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
 
-import com.phylogeny.extrabitmanipulation.reference.Reference;
-
-public class SoundsExtraBitManipulation
+public final class SoundsExtraBitManipulation
 {
 	public static SoundEvent boxCheck, boxUncheck;
-	
-	@SubscribeEvent
-	public void registerSounds(RegistryEvent.Register<SoundEvent> event)
+
+	private SoundsExtraBitManipulation() {}
+
+	public static void register()
 	{
-		boxCheck = registerSound(event, "box_check");
-		boxUncheck = registerSound(event, "box_uncheck");
+		boxCheck = register("box_check");
+		boxUncheck = register("box_uncheck");
 	}
-	
-	private static SoundEvent registerSound(RegistryEvent.Register<SoundEvent> event, String soundName)
+
+	private static SoundEvent register(String name)
 	{
-		ResourceLocation soundNameResLoc = new ResourceLocation(Reference.MOD_ID + ":" + soundName);
-		SoundEvent sound = new SoundEvent(soundNameResLoc).setRegistryName(soundNameResLoc);
-		event.getRegistry().register(sound);
-		return sound;
+		Identifier id = ExtraBitManipulation.id(name);
+		return Registry.register(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createVariableRangeEvent(id));
 	}
-	
+
+	@Environment(EnvType.CLIENT)
 	public static void playSound(SoundEvent sound)
 	{
-		Minecraft.getMinecraft().getSoundHandler().playSound(PositionedSoundRecord.getMasterRecord(sound, 1.0F));
+		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0F));
 	}
-	
 }

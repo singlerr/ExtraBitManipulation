@@ -1,171 +1,160 @@
 package com.phylogeny.extrabitmanipulation.helper;
 
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
 import com.phylogeny.extrabitmanipulation.reference.ChiselsAndBitsReferences;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
 import com.phylogeny.extrabitmanipulation.shape.Shape;
-
 import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
 import mod.chiselsandbits.api.APIExceptions.SpaceOccupied;
 import mod.chiselsandbits.api.IBitAccess;
+import mod.chiselsandbits.api.IBitBag;
 import mod.chiselsandbits.api.IBitBrush;
 import mod.chiselsandbits.api.IChiselAndBitsAPI;
 import mod.chiselsandbits.api.ItemType;
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemBlock;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagString;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.Vec3;
 
-public class BitInventoryHelper
+public final class BitInventoryHelper
 {
-
-	@Nullable
-	private static IItemHandler getItemHandler(ItemStack stack)
+	private BitInventoryHelper()
 	{
-		return stack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
 	}
 
-	public static Map<Integer, Integer> getInventoryBitCounts(IChiselAndBitsAPI api, EntityPlayer player)
+	public static Map<Integer, Integer> getInventoryBitCounts(IChiselAndBitsAPI api, Player player)
 	{
-		Map<Integer, Integer> bitCounts = new HashMap<Integer, Integer>();
-		for (int i = 0; i < player.inventory.getSizeInventory(); i++)
+		Map<Integer, Integer> bitCounts = new HashMap<>();
+		Inventory inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++)
 		{
-			ItemStack stack = player.inventory.getStackInSlot(i);
-			Set<ItemStack> stacks;
+			ItemStack stack = inventory.getItem(i);
 			if (isBitStack(api, stack))
 			{
-				stacks = Collections.singleton(stack);
+				addInventoryBitCount(api, player, stack, bitCounts);
+				continue;
 			}
-			else
-			{
-				IItemHandler itemHandler = getItemHandler(stack);
-				if (itemHandler == null)
-					continue;
 
-				stacks = new HashSet<>();
-				for (int j = 0; j < itemHandler.getSlots(); j++)
-					stacks.add(itemHandler.getStackInSlot(j));
-			}
-			for (ItemStack stackBitType : stacks)
-			{
-				try
-				{
-					int bitStateID = api.createBrush(stackBitType).getStateID();
-					if (!bitCounts.containsKey(bitStateID))
-						bitCounts.put(bitStateID, countInventoryBits(api, player, stackBitType));
-				}
-				catch (InvalidBitItem e) {}
-			}
+			IBitBag bitBag = api.getBitbag(stack);
+			if (bitBag == null)
+				continue;
+
+			for (int slot = 0; slot < bitBag.getSlots(); slot++)
+				addInventoryBitCount(api, player, bitBag.getStackInSlot(slot), bitCounts);
 		}
-		return getSortedLinkedHashMap(bitCounts, new Comparator<Object>() {
-			@Override
-			@SuppressWarnings("unchecked")
-			public int compare(Object object1, Object object2)
-			{
-				return ((Comparable<Integer>) ((Map.Entry<Integer, Integer>) (object2)).getValue())
-						.compareTo(((Map.Entry<Integer, Integer>) (object1)).getValue());
-			}
-		});
+		return getSortedLinkedHashMap(bitCounts, (first, second) ->
+				Integer.compare(((Map.Entry<Integer, Integer>) second).getValue(),
+						((Map.Entry<Integer, Integer>) first).getValue()));
 	}
-	
-	public static LinkedHashMap getSortedLinkedHashMap(Map bitCounts, Comparator<Object> comparator)
+
+	private static void addInventoryBitCount(IChiselAndBitsAPI api, Player player, ItemStack stack,
+			Map<Integer, Integer> bitCounts)
 	{
-		List<Map.Entry> bitCountsList = new LinkedList(bitCounts.entrySet());
-		Collections.sort(bitCountsList, comparator);
-		LinkedHashMap bitCountsSorted = new LinkedHashMap();
-		for (Map.Entry entry : bitCountsList)
-			bitCountsSorted.put(entry.getKey(), entry.getValue());
-		
-		return bitCountsSorted;
+		try
+		{
+			int stateId = api.createBrush(stack).getStateID();
+			bitCounts.computeIfAbsent(stateId, ignored -> countInventoryBits(api, player, stack));
+		}
+		catch (InvalidBitItem ignored)
+		{
+		}
 	}
-	
-	public static int countInventoryBits(IChiselAndBitsAPI api, EntityPlayer player, ItemStack stackBitType)
+
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	public static LinkedHashMap getSortedLinkedHashMap(Map values, Comparator<Object> comparator)
+	{
+		List<Map.Entry> entries = new ArrayList<>(values.entrySet());
+		entries.sort(comparator);
+		LinkedHashMap sorted = new LinkedHashMap();
+		for (Map.Entry entry : entries)
+			sorted.put(entry.getKey(), entry.getValue());
+		return sorted;
+	}
+
+	public static int countInventoryBits(IChiselAndBitsAPI api, Player player, ItemStack stackBitType)
 	{
 		int count = 0;
-		for (int i = 0; i < player.inventory.getSizeInventory(); i++)
+		Inventory inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++)
 		{
-			ItemStack stack = player.inventory.getStackInSlot(i);
+			ItemStack stack = inventory.getItem(i);
 			if (stack.isEmpty())
 				continue;
-			
+
 			count += getBitCountFromStack(api, stackBitType, stack);
-			IItemHandler itemHandler = getItemHandler(stack);
-			if (itemHandler == null)
+			IBitBag bitBag = api.getBitbag(stack);
+			if (bitBag == null)
 				continue;
-			
-			for (int j = 0; j < itemHandler.getSlots(); j++)
-				count += getBitCountFromStack(api, stackBitType, itemHandler.getStackInSlot(j));
+
+			for (int slot = 0; slot < bitBag.getSlots(); slot++)
+				count += getBitCountFromStack(api, stackBitType, bitBag.getStackInSlot(slot));
 		}
 		return count;
 	}
-	
-	public static int countInventoryBlocks(EntityPlayer player, Block block)
+
+	public static int countInventoryBlocks(Player player, Block block)
 	{
 		int count = 0;
-		for (int i = 0; i < player.inventory.getSizeInventory(); i++)
+		Inventory inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++)
 		{
-			ItemStack stack = player.inventory.getStackInSlot(i);
-			if (!stack.isEmpty() && stack.getItem() instanceof ItemBlock && ((ItemBlock) stack.getItem()).getBlock() == block)
+			ItemStack stack = inventory.getItem(i);
+			if (!stack.isEmpty() && stack.getItem() instanceof BlockItem blockItem && blockItem.getBlock() == block)
 				count += stack.getCount();
 		}
 		return count;
 	}
-	
+
 	private static int getBitCountFromStack(IChiselAndBitsAPI api, ItemStack stackBitType, ItemStack stack)
 	{
 		return areBitStacksEqual(api, stackBitType, stack) ? stack.getCount() : 0;
 	}
-	
+
 	private static boolean areBitStacksEqual(IChiselAndBitsAPI api, ItemStack stackBitType, ItemStack putativeBitStack)
 	{
-		return isBitStack(api, putativeBitStack) && ItemStack.areItemStackTagsEqual(putativeBitStack, stackBitType);
+		return isBitStack(api, putativeBitStack) && ItemStack.isSameItemSameComponents(putativeBitStack, stackBitType);
 	}
-	
+
 	public static boolean isBitStack(IChiselAndBitsAPI api, ItemStack putativeBitStack)
 	{
-		return !putativeBitStack.isEmpty() && api.getItemType(putativeBitStack) == ItemType.CHISLED_BIT;
+		return !putativeBitStack.isEmpty() && api.getItemType(putativeBitStack) == ItemType.CHISELED_BIT;
 	}
-	
-	public static void removeBitsFromBlocks(IChiselAndBitsAPI api, EntityPlayer player, ItemStack bitStack, Block block, int quota)
+
+	public static void removeBitsFromBlocks(IChiselAndBitsAPI api, Player player, ItemStack bitStack, Block block, int quota)
 	{
 		if (quota <= 0)
 			return;
-		
-		InventoryPlayer inventoy = player.inventory;
-		for (int i = 0; i < inventoy.getSizeInventory(); i++)
+
+		Inventory inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++)
 		{
-			ItemStack stack = inventoy.getStackInSlot(i);
-			if (stack.isEmpty() || !(stack.getItem() instanceof ItemBlock))
+			ItemStack stack = inventory.getItem(i);
+			if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem blockItem) || blockItem.getBlock() != block)
 				continue;
-			
-			Block block2 = ((ItemBlock) stack.getItem()).getBlock();
-			if (block2 != block)
-				continue;
-			
+
 			int count = stack.getCount();
 			for (int j = 0; j < count; j++)
 			{
@@ -179,232 +168,225 @@ public class BitInventoryHelper
 					stack.shrink(1);
 					break;
 				}
-				if (quota <= 0) break;
+				if (quota <= 0)
+					break;
 			}
 			if (quota > 0 && quota < 4096)
 			{
-				Vec3d spawnPos = new Vec3d(player.posX, player.posY, player.posZ);
+				Vec3 spawnPos = player.position();
 				quota = 4096 - quota;
-				int stakCount = (int) Math.ceil(quota / 64.0);
-				for (int j = 0; j < stakCount; j++)
+				int stackCount = (int) Math.ceil(quota / 64.0);
+				for (int j = 0; j < stackCount; j++)
 				{
-					ItemStack stack2 = bitStack.copy();
-					stack2.setCount(Math.min(64, quota));
-					quota -= stack2.getCount();
-					api.giveBitToPlayer(player, stack2, spawnPos);
+					ItemStack returnedBits = bitStack.copy();
+					returnedBits.setCount(Math.min(64, quota));
+					quota -= returnedBits.getCount();
+					api.giveBitToPlayer(player, returnedBits, spawnPos);
 				}
 			}
-			if (quota <= 0) break;
+			if (quota <= 0)
+				break;
 		}
 	}
-	
-	public static int removeOrAddInventoryBits(IChiselAndBitsAPI api, EntityPlayer player, ItemStack stackBitType, int quota, boolean addBits)
+
+	public static int removeOrAddInventoryBits(IChiselAndBitsAPI api, Player player, ItemStack stackBitType,
+			int quota, boolean addBits)
 	{
 		if (quota <= 0)
 			return quota;
-		
-		InventoryPlayer inventoy = player.inventory;
-		for (int i = 0; i < inventoy.getSizeInventory(); i++)
+
+		Inventory inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++)
 		{
-			ItemStack stack = inventoy.getStackInSlot(i);
+			ItemStack stack = inventory.getItem(i);
 			if (!addBits)
-				quota = removeBitsFromStack(api, stackBitType, quota, inventoy, null, i, stack);
-			
-			if (api.getItemType(stack) == ItemType.BIT_BAG)
+				quota = removeBitsFromStack(api, stackBitType, quota, inventory, null, i, stack);
+
+			IBitBag bitBag = api.getBitbag(stack);
+			if (bitBag != null)
 			{
-				IItemHandler itemHandler = getItemHandler(stack);
-				if (itemHandler == null)
-					continue;
-				
-				for (int j = 0; j < itemHandler.getSlots(); j++)
+				for (int slot = 0; slot < bitBag.getSlots(); slot++)
 				{
-					quota = addBits ? addBitsToInventoryOfStack(quota, itemHandler, j, stackBitType)
-							: removeBitsFromStack(api, stackBitType, quota, null, itemHandler, j, itemHandler.getStackInSlot(j));
-					if (quota <= 0) break;
+					quota = addBits ? addBitsToBag(quota, bitBag, slot, stackBitType)
+							: removeBitsFromStack(api, stackBitType, quota, null, bitBag, slot, bitBag.getStackInSlot(slot));
+					if (quota <= 0)
+						break;
 				}
 			}
-			if (quota <= 0) break;
+			if (quota <= 0)
+				break;
 		}
 		return quota;
 	}
-	
-	private static int addBitsToInventoryOfStack(int quota, IItemHandler itemHandler, int index, ItemStack stack)
+
+	private static int addBitsToBag(int quota, IBitBag bitBag, int index, ItemStack stack)
 	{
 		if (!stack.isEmpty())
 		{
 			int size = stack.getCount();
-			ItemStack remainingStack = itemHandler.insertItem(index, stack, false);
-			int reduction = size - (!remainingStack.isEmpty() ? remainingStack.getCount() : 0);
+			ItemStack remainingStack = bitBag.insertItem(index, stack, false);
+			int reduction = size - (remainingStack.isEmpty() ? 0 : remainingStack.getCount());
 			quota -= reduction;
 			stack.shrink(reduction);
 		}
 		return quota;
 	}
-	
-	private static int removeBitsFromStack(IChiselAndBitsAPI api, ItemStack setBitStack,
-			int quota, @Nullable InventoryPlayer inventoy, @Nullable IItemHandler itemHandler, int index, ItemStack stack)
-	{
-		if (areBitStacksEqual(api, setBitStack, stack))
-		{
-			int size = stack.getCount();
-			if (size > quota)
-			{
-				if (itemHandler != null)
-				{
-					itemHandler.extractItem(index, quota, false);
-				}
-				else
-				{
-					stack.shrink(quota);
-				}
-				quota = 0;
-			}
-			else
-			{
-				if (itemHandler != null)
-				{
-					itemHandler.extractItem(index, size, false);
-				}
-				else if (inventoy != null)
-				{
-					inventoy.setInventorySlotContents(index, ItemStack.EMPTY);
-				}
-				quota -= size;
-			}
-		}
-		return quota;
-	}
-	
-	public static void giveOrDropStacks(EntityPlayer player, World world, BlockPos pos, Shape shape,
-			IChiselAndBitsAPI api, Map<IBlockState, Integer> bitTypes)
-	{
-		if (bitTypes != null)
-		{
-			Set<IBlockState> keySet = bitTypes.keySet();
-			for (IBlockState state : keySet)
-			{
-				ItemStack stackBitType;
-				IBitBrush bitType;
-				try
-				{
-					stackBitType = api.getBitItem(state);
-					if (stackBitType.getItem() == null)
-						continue;
 
-					bitType = api.createBrush(stackBitType);
-				}
-				catch (InvalidBitItem e)
-				{
+	private static int removeBitsFromStack(IChiselAndBitsAPI api, ItemStack setBitStack, int quota,
+			@Nullable Inventory inventory, @Nullable IBitBag bitBag, int index, ItemStack stack)
+	{
+		if (!areBitStacksEqual(api, setBitStack, stack))
+			return quota;
+
+		int size = stack.getCount();
+		if (size > quota)
+		{
+			if (bitBag != null)
+				bitBag.extractItem(index, quota, false);
+			else
+				stack.shrink(quota);
+			return 0;
+		}
+
+		if (bitBag != null)
+			bitBag.extractItem(index, size, false);
+		else if (inventory != null)
+			inventory.setItem(index, ItemStack.EMPTY);
+		return quota - size;
+	}
+
+	public static void giveOrDropStacks(Player player, Level level, BlockPos pos, Shape shape,
+			IChiselAndBitsAPI api, @Nullable Map<BlockState, Integer> bitTypes)
+	{
+		if (bitTypes == null)
+			return;
+
+		for (Map.Entry<BlockState, Integer> entry : bitTypes.entrySet())
+		{
+			BlockState state = entry.getKey();
+			ItemStack stackBitType;
+			IBitBrush bitType;
+			try
+			{
+				stackBitType = api.getBitItem(state);
+				if (stackBitType.isEmpty())
 					continue;
-				}
-				int totalBits = bitTypes.get(state);
-				if (Configs.dropBitsAsFullChiseledBlocks && totalBits >= 4096)
+				bitType = api.createBrush(stackBitType);
+			}
+			catch (InvalidBitItem ignored)
+			{
+				continue;
+			}
+
+			int totalBits = entry.getValue();
+			if (Configs.dropBitsAsFullChiseledBlocks && totalBits >= 4096)
+			{
+				IBitAccess bitAccess = api.createBitItem(ItemStack.EMPTY);
+				if (bitAccess != null)
 				{
-					IBitAccess bitAccess = api.createBitItem(ItemStack.EMPTY);
 					setAllBits(bitAccess, bitType);
 					int blockCount = totalBits / 4096;
 					totalBits -= blockCount * 4096;
 					while (blockCount > 0)
 					{
-						int stackSize = blockCount > 64 ? 64 : blockCount;
-						@SuppressWarnings("null")
-						ItemStack stack2 = bitAccess.getBitsAsItem(null, ItemType.CHISLED_BLOCK, false);
-						if (!stack2.isEmpty())
+						int stackSize = Math.min(64, blockCount);
+						ItemStack chiseledStack = bitAccess.getBitsAsItem(null, ItemType.CHISELED_BLOCK, false);
+						if (!chiseledStack.isEmpty())
 						{
-							stack2.setCount(stackSize);
-							givePlayerStackOrDropOnGround(player, world, api, pos, shape, stack2);
+							chiseledStack.setCount(stackSize);
+							givePlayerStackOrDropOnGround(player, level, api, pos, shape, chiseledStack);
 						}
 						blockCount -= stackSize;
 					}
 				}
-				int quota;
-				while (totalBits > 0)
-				{
-					quota = totalBits > 64 ? 64 : totalBits;
-					ItemStack bitStack2 = bitType.getItemStack(quota);
-					givePlayerStackOrDropOnGround(player, world, api, pos, shape, bitStack2);
-					totalBits -= quota;
-				}
 			}
-			bitTypes.clear();
-			if (Configs.placeBitsInInventory) player.inventoryContainer.detectAndSendChanges();
+
+			while (totalBits > 0)
+			{
+				int quota = Math.min(64, totalBits);
+				givePlayerStackOrDropOnGround(player, level, api, pos, shape, bitType.getItemStack(quota));
+				totalBits -= quota;
+			}
 		}
+		bitTypes.clear();
+		if (Configs.placeBitsInInventory)
+			player.containerMenu.broadcastChanges();
 	}
-	
-	private static void givePlayerStackOrDropOnGround(EntityPlayer player, World world, IChiselAndBitsAPI api, BlockPos pos, Shape shape, ItemStack stack)
+
+	private static void givePlayerStackOrDropOnGround(Player player, Level level, IChiselAndBitsAPI api,
+			BlockPos pos, Shape shape, ItemStack stack)
 	{
 		if (Configs.placeBitsInInventory)
 		{
 			removeOrAddInventoryBits(api, player, stack, stack.getCount(), true);
-			if (stack.getCount() > 0)
-				player.inventory.addItemStackToInventory(stack);
+			if (!stack.isEmpty())
+				player.getInventory().add(stack);
 		}
-		if (stack.getCount() > 0)
+		if (!stack.isEmpty())
 		{
 			if (Configs.dropBitsInBlockspace)
-			{
-				spawnStacksInShape(world, pos, shape, stack);
-			}
+				spawnStacksInShape(level, pos, shape, stack);
 			else
-			{
-				player.dropItem(stack, false, false);
-			}
+				player.drop(stack, false);
 		}
 	}
-	
-	private static void spawnStacksInShape(World world, BlockPos pos, Shape shape, ItemStack stack)
+
+	private static void spawnStacksInShape(Level level, BlockPos pos, Shape shape, ItemStack stack)
 	{
-		if (!world.isRemote && world.getGameRules().getBoolean("doTileDrops") && !world.restoringBlockSnapshots)
-		{
-			Vec3d spawnPoint = shape.getRandomInternalPoint(world, pos);
-			EntityItem entityitem = new EntityItem(world, spawnPoint.x, spawnPoint.y - 0.25, spawnPoint.z, stack);
-			entityitem.setDefaultPickupDelay();
-			world.spawnEntity(entityitem);
-		}
+		if (!(level instanceof ServerLevel serverLevel) || !serverLevel.getGameRules().get(GameRules.BLOCK_DROPS))
+			return;
+
+		Vec3 spawnPoint = shape.getRandomInternalPoint(level, pos);
+		ItemEntity itemEntity = new ItemEntity(level, spawnPoint.x, spawnPoint.y - 0.25, spawnPoint.z, stack);
+		itemEntity.setDefaultPickUpDelay();
+		level.addFreshEntity(itemEntity);
 	}
-	
+
 	private static void setAllBits(IBitAccess bitAccess, IBitBrush bit)
 	{
 		for (int i = 0; i < 16; i++)
-		{
 			for (int j = 0; j < 16; j++)
-			{
 				for (int k = 0; k < 16; k++)
-				{
 					try
 					{
 						bitAccess.setBitAt(i, j, k, bit);
 					}
-					catch (SpaceOccupied e) {}
-				}
-			}
-		}
+					catch (SpaceOccupied ignored)
+					{
+					}
 	}
-	
-	public static void setHeldDesignStack(EntityPlayer player, ItemStack stackChiseledBlock)
+
+	public static void setHeldDesignStack(Player player, ItemStack stackChiseledBlock)
 	{
-		ItemStack stack = player.getHeldItemMainhand();
-		ItemType itemType = ChiselsAndBitsAPIAccess.apiInstance.getItemType(stack);
-		if (itemType == null || !ItemStackHelper.isDesignItemType(itemType))
+		ItemStack heldStack = player.getMainHandItem();
+		ItemType itemType = ChiselsAndBitsAPIAccess.apiInstance.getItemType(heldStack);
+		if (!ItemStackHelper.isDesignItemType(itemType))
 			return;
-		
+
 		IBitAccess bitAccess = ChiselsAndBitsAPIAccess.apiInstance.createBitItem(stackChiseledBlock);
 		if (bitAccess == null)
 			return;
-		
-		ItemStack stackDesign = bitAccess.getBitsAsItem(EnumFacing.getFront(ItemStackHelper.getNBTOrNew(stack)
-				.getInteger(ChiselsAndBitsReferences.NBT_KEY_DESIGN_SIDE)), itemType, false);
-		if (stackDesign.isEmpty())
-			stackDesign = new ItemStack(Item.getByNameOrId(ChiselsAndBitsReferences.MOD_ID + ":" + (itemType == ItemType.POSITIVE_DESIGN
-			? ChiselsAndBitsReferences.ITEM_PATH_DESIGN_POSITIVE : (itemType == ItemType.NEGATIVE_DESIGN
-			? ChiselsAndBitsReferences.ITEM_PATH_DESIGN_NEGATIVE : ChiselsAndBitsReferences.ITEM_PATH_DESIGN_MIRROR))));
-		
-		if (!stack.isEmpty() && stack.hasTagCompound())
+
+		CompoundTag nbt = ItemStackHelper.getNBTOrNew(heldStack);
+		Direction side = Direction.from3DDataValue(nbt.getIntOr(ChiselsAndBitsReferences.NBT_KEY_DESIGN_SIDE, 0));
+		ItemStack designStack = bitAccess.getBitsAsItem(side, itemType, false);
+		if (designStack.isEmpty())
 		{
-			stackDesign.setTagInfo(ChiselsAndBitsReferences.NBT_KEY_DESIGN_MODE,
-					new NBTTagString(ItemStackHelper.getNBT(stack).getString(ChiselsAndBitsReferences.NBT_KEY_DESIGN_MODE)));
+			String itemPath = itemType == ItemType.POSITIVE_DESIGN ? ChiselsAndBitsReferences.ITEM_PATH_DESIGN_POSITIVE
+					: itemType == ItemType.NEGATIVE_DESIGN ? ChiselsAndBitsReferences.ITEM_PATH_DESIGN_NEGATIVE
+					: ChiselsAndBitsReferences.ITEM_PATH_DESIGN_MIRROR;
+			Item item = BuiltInRegistries.ITEM.getValue(
+					Identifier.fromNamespaceAndPath(ChiselsAndBitsReferences.MOD_ID, itemPath));
+			designStack = new ItemStack(item);
 		}
-		player.setHeldItem(EnumHand.MAIN_HAND, stackDesign);
+
+		if (nbt.contains(ChiselsAndBitsReferences.NBT_KEY_DESIGN_MODE))
+		{
+			CompoundTag designNbt = ItemStackHelper.getNBTOrNew(designStack);
+			designNbt.putString(ChiselsAndBitsReferences.NBT_KEY_DESIGN_MODE,
+					nbt.getStringOr(ChiselsAndBitsReferences.NBT_KEY_DESIGN_MODE, ""));
+			ItemStackHelper.setNBT(designStack, designNbt);
+		}
+		player.setItemInHand(InteractionHand.MAIN_HAND, designStack);
 	}
-	
 }

@@ -1,25 +1,22 @@
 package com.phylogeny.extrabitmanipulation.api.jei.model;
 
-import mezz.jei.api.IGuiHelper;
-
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.api.jei.InfoRecipeCategoryBase;
+import com.phylogeny.extrabitmanipulation.api.jei.JeiInfoMetadata;
 import com.phylogeny.extrabitmanipulation.api.jei.icon.CategoryIcon;
 import com.phylogeny.extrabitmanipulation.reference.Reference;
+import mezz.jei.api.recipe.types.IRecipeType;
+import net.minecraft.resources.Identifier;
 
-public class ModelInfoRecipeCategory extends InfoRecipeCategoryBase<ModelInfoRecipe>
+public final class ModelInfoRecipeCategory extends InfoRecipeCategoryBase<ModelInfoRecipe>
 {
-	public static final String NAME = "model";
-	public static final String UID = Reference.MOD_ID + NAME;
-	
-	public ModelInfoRecipeCategory(IGuiHelper guiHelper)
+	public static final String NAME = JeiInfoMetadata.MODEL.path();
+	public static final IRecipeType<ModelInfoRecipe> TYPE = IRecipeType.create(Reference.MOD_ID, NAME, ModelInfoRecipe.class);
+	public static final Identifier UID = TYPE.getUid();
+
+	public ModelInfoRecipeCategory()
 	{
-		super(guiHelper, new CategoryIcon(0, 0, 16, 16, 367, 367, "textures/jei/graphics/" + ModelInfoRecipe.GRAPHIC_NAMES[0]), NAME, 178, 125);
+		super(TYPE, new CategoryIcon(16, 16, 367, 367,
+				ExtraBitManipulation.id("textures/jei/graphics/village_model.png")), JeiInfoMetadata.MODEL, 178, 125);
 	}
-	
-	@Override
-	public String getUid()
-	{
-		return UID;
-	}
-	
 }

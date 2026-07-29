@@ -1,45 +1,44 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.item.ItemBitWrench;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
-public class PacketCycleBitWrenchMode extends PacketBoolean
+public final class PacketCycleBitWrenchMode extends PacketBoolean
 {
-	public PacketCycleBitWrenchMode() {}
-	
+	public static final CustomPacketPayload.Type<PacketCycleBitWrenchMode> TYPE = type("cycle_bit_wrench_mode");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketCycleBitWrenchMode> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketCycleBitWrenchMode::write, PacketCycleBitWrenchMode::new);
+
 	public PacketCycleBitWrenchMode(boolean forward)
 	{
 		super(forward);
 	}
-	
-	public static class Handler implements IMessageHandler<PacketCycleBitWrenchMode, IMessage>
+
+	private PacketCycleBitWrenchMode(FriendlyByteBuf buffer)
 	{
-		@Override
-		public IMessage onMessage(final PacketCycleBitWrenchMode message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = player.getHeldItemMainhand();
-					if (ItemStackHelper.isBitWrenchStack(stack))
-						((ItemBitWrench) stack.getItem()).cycleModes(stack, message.value);
-				}
-			});
-			return null;
-		}
-		
+		super(buffer);
 	}
-	
+
+	@Override
+	public void server(ServerPlayer player)
+	{
+		ItemStack stack = player.getMainHandItem();
+		if (ItemStackHelper.isBitWrenchStack(stack))
+		{
+			((ItemBitWrench) stack.getItem()).cycleModes(stack, value);
+			player.containerMenu.broadcastChanges();
+		}
+	}
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
+	{
+		return TYPE;
+	}
 }

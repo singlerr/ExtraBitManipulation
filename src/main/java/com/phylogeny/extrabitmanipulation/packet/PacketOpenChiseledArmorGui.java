@@ -1,37 +1,30 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import com.phylogeny.extrabitmanipulation.init.MenusExtraBitManipulation;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
 
-import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
-import com.phylogeny.extrabitmanipulation.reference.GuiIDs;
+public final class PacketOpenChiseledArmorGui extends PacketEmpty {
+    public static final CustomPacketPayload.Type<PacketOpenChiseledArmorGui> TYPE = type("open_chiseled_armor_gui");
+    public static final StreamCodec<RegistryFriendlyByteBuf, PacketOpenChiseledArmorGui> STREAM_CODEC =
+            CustomPacketPayload.codec(PacketOpenChiseledArmorGui::write, PacketOpenChiseledArmorGui::new);
 
-public class PacketOpenChiseledArmorGui extends PacketEmpty
-{
-	public PacketOpenChiseledArmorGui() {}
-	
-	public static class Handler implements IMessageHandler<PacketOpenChiseledArmorGui, IMessage>
-	{
-		@Override
-		public IMessage onMessage(final PacketOpenChiseledArmorGui message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					player.openGui(ExtraBitManipulation.instance, GuiIDs.CHISELED_ARMOR.getID(), player.world, 0, 0, 0);
-				}
-			});
-			return null;
-		}
-		
-	}
-	
+    public PacketOpenChiseledArmorGui() {}
+
+    private PacketOpenChiseledArmorGui(FriendlyByteBuf buffer) {
+        super(buffer);
+    }
+
+    @Override
+    public void server(ServerPlayer player) {
+        MenusExtraBitManipulation.openChiseledArmor(player);
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
 }

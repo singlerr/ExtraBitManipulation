@@ -1,20 +1,21 @@
 package com.phylogeny.extrabitmanipulation.item;
 
-import net.minecraft.item.Item;
-
-import com.phylogeny.extrabitmanipulation.client.CreativeTabExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.init.ItemsExtraBitManipulation;
+import net.minecraft.world.item.Item;
 
 public class ItemExtraBitManipulationBase extends Item
 {
-	private String name;
+	private final String name;
 	
-	@SuppressWarnings("null")
 	public ItemExtraBitManipulationBase(String name)
 	{
+		this(name, ItemsExtraBitManipulation.properties(name));
+	}
+
+	protected ItemExtraBitManipulationBase(String name, Item.Properties properties)
+	{
+		super(properties);
 		this.name = name;
-		setRegistryName(name);
-		setUnlocalizedName(getRegistryName().toString());
-		setCreativeTab(CreativeTabExtraBitManipulation.CREATIVE_TAB);
 	}
 	
 	public String getName()

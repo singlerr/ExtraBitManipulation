@@ -1,383 +1,368 @@
 package com.phylogeny.extrabitmanipulation.armor;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-import javax.annotation.Nullable;
-
-import com.phylogeny.extrabitmanipulation.armor.capability.ChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.armor.capability.IChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
+import com.phylogeny.extrabitmanipulation.armor.model.vanilla.ChiseledArmorShellModel;
+import com.phylogeny.extrabitmanipulation.client.render.ChiseledArmorRenderStateAccess;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
-import com.phylogeny.extrabitmanipulation.init.ReflectionExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
-import com.phylogeny.extrabitmanipulation.reference.CustomNPCsReferences;
-import com.phylogeny.extrabitmanipulation.reference.MorePlayerModelsReference;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+import com.phylogeny.extrabitmanipulation.reference.Utility;
+import java.util.List;
+import mod.chiselsandbits.api.ItemType;
+import net.minecraft.client.model.ArmedModel;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.monster.vex.VexModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.state.IllagerRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
+import net.minecraft.world.entity.monster.illager.AbstractIllager;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.equipment.ArmorMaterials;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix4f;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.ModelBase;
-import net.minecraft.client.model.ModelBiped;
-import net.minecraft.client.model.ModelIllager;
-import net.minecraft.client.model.ModelPlayer;
-import net.minecraft.client.model.ModelRenderer;
-import net.minecraft.client.model.ModelVex;
-import net.minecraft.client.model.ModelVillager;
-import net.minecraft.client.renderer.GLAllocation;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.entity.RenderLivingBase;
-import net.minecraft.client.renderer.entity.layers.LayerRenderer;
-import net.minecraft.client.renderer.texture.TextureMap;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.monster.AbstractIllager;
-import net.minecraft.entity.monster.EntityZombieVillager;
-import net.minecraft.entity.passive.EntityVillager;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumHandSide;
-
-public class LayerChiseledArmor implements LayerRenderer<EntityLivingBase>
+/** Renders the items stored in chiseled-armor data on the parent entity model. */
+public final class LayerChiseledArmor<S extends LivingEntityRenderState, M extends EntityModel<? super S>>
+		extends RenderLayer<S, M>
 {
-	private final Map<NBTTagCompound, List<Integer>> movingPartsDisplayListsMap = new HashMap<NBTTagCompound, List<Integer>>();
-	private ModelRenderer head, body, villagerArms, rightLeg, leftLeg, rightArm, leftArm;
-	private ModelBase model;
-	private boolean smallArms, isIllager, isVex;
-	private RenderLivingBase<? extends EntityLivingBase> livingEntityRenderer;
-	
-	public LayerChiseledArmor(RenderLivingBase<? extends EntityLivingBase> livingEntityRenderer)
+	private static final float PIXEL = Utility.PIXEL_F;
+	private static final Identifier DIAMOND_SHELL_TEXTURE =
+			ExtraBitManipulation.id("textures/armor/chiseled_armor_diamond.png");
+	private static final Identifier IRON_SHELL_TEXTURE =
+			ExtraBitManipulation.id("textures/armor/chiseled_armor_iron.png");
+
+	private final ItemModelResolver itemModelResolver;
+
+	public LayerChiseledArmor(RenderLayerParent<S, M> parent, ItemModelResolver itemModelResolver)
 	{
-		this.livingEntityRenderer = livingEntityRenderer;
-		updateModelAndRenderers(false);
+		super(parent);
+		this.itemModelResolver = itemModelResolver;
 	}
-	
-	public void updateModelAndRenderers(boolean force)
-	{
-		ModelBase modelNew = livingEntityRenderer.getMainModel();
-		if (!force && modelNew == model)
-			return;
-		
-		model = modelNew;
-		if (model instanceof ModelVillager)
-		{
-			ModelVillager modelVillager = ((ModelVillager) model);
-			head = modelVillager.villagerHead;
-			body = modelVillager.villagerBody;
-			rightLeg = modelVillager.rightVillagerLeg;
-			leftLeg = modelVillager.leftVillagerLeg;
-			villagerArms = modelVillager.villagerArms;
-		}
-		else if (model instanceof ModelIllager)
-		{
-			ModelIllager modelIllager = ((ModelIllager) model);
-			head = modelIllager.head;
-			body = modelIllager.body;
-			rightLeg = modelIllager.leg0;
-			leftLeg = modelIllager.leg1;
-			villagerArms = modelIllager.arms;
-			rightArm = modelIllager.rightArm;
-			leftArm = modelIllager.leftArm;
-			isIllager = true;
-		}
-		else
-		{
-			ModelBiped modelBiped = ((ModelBiped) model);
-			head = modelBiped.bipedHead;
-			body = modelBiped.bipedBody;
-			rightLeg = modelBiped.bipedRightLeg;
-			leftLeg = modelBiped.bipedLeftLeg;
-			rightArm = modelBiped.bipedRightArm;
-			leftArm = modelBiped.bipedLeftArm;
-			villagerArms = null;
-			if (model instanceof ModelPlayer)
-				smallArms = ReflectionExtraBitManipulation.areArmsSmall((ModelPlayer) model);
-			
-			isVex = model instanceof ModelVex;
-		}
-	}
-	
-	public void clearDisplayListsMap()
-	{
-		for (List<Integer> displayLists : movingPartsDisplayListsMap.values())
-			deleteDisplayLists(displayLists);
-		
-		movingPartsDisplayListsMap.clear();
-	}
-	
-	public void removeFromDisplayListsMap(NBTTagCompound nbt)
-	{
-		deleteDisplayLists(movingPartsDisplayListsMap.remove(nbt));
-	}
-	
-	private void deleteDisplayLists(List<Integer> displayLists)
-	{
-		if (displayLists != null)
-		{
-			for (Integer displayList : displayLists)
-				GLAllocation.deleteDisplayLists(displayList);
-		}
-	}
-	
-	public static boolean isPlayerModelAlt(EntityLivingBase entity, float partialTicks)
-	{
-		if (entity instanceof EntityPlayer || (!MorePlayerModelsReference.isLoaded && !CustomNPCsReferences.isLoaded))
-			return false;
-		
-		EntityPlayer player = Minecraft.getMinecraft().player;
-		return entity.prevPosX + (entity.posX - entity.prevPosX) * partialTicks == player.prevPosX + (player.posX - player.prevPosX) * partialTicks
-				&& entity.prevPosY + (entity.posY - entity.prevPosY) * partialTicks == player.prevPosY + (player.posY - player.prevPosY) * partialTicks
-				&& entity.prevPosZ + (entity.posZ - entity.prevPosZ) * partialTicks == player.prevPosZ + (player.posZ - player.prevPosZ) * partialTicks;
-	}
-	
+
 	@Override
-	public void doRenderLayer(EntityLivingBase entity, float limbSwing, float limbSwingAmount,
-			float partialTicks, float ageInTicks, float netHeadYaw, float headPitch, float scale)
+	public void submit(PoseStack poseStack, SubmitNodeCollector collector, int packedLight, S state,
+			float yRot, float xRot)
 	{
-		updateModelAndRenderers(false);
-		GlStateManager.enableBlend();
-		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-		ClientHelper.bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
-		EntityLivingBase entityCap = isPlayerModelAlt(entity, partialTicks) ? Minecraft.getMinecraft().player : entity;
-		IChiseledArmorSlotsHandler cap = entityCap instanceof EntityPlayer ? ChiseledArmorSlotsHandler.getCapability((EntityPlayer) entityCap) : null;
-		List<Integer> displayListsHelmet = getStackDisplayLists(entity, scale, ArmorType.HELMET);
-		List<Integer> displayListsSlotHelmet = getSlotStackDisplayLists(entity, scale, cap, ArmorType.HELMET);
-		if (displayListsHelmet != null || displayListsSlotHelmet != null)
+		ChiseledArmorRenderStateAccess access = (ChiseledArmorRenderStateAccess) state;
+		LivingEntity owner = access.extrabitmanipulation$getArmorOwner();
+		if (owner == null)
+			return;
+
+		Parts parts = resolveParts(getParentModel());
+		List<ItemStack> vanityArmor = access.extrabitmanipulation$getVanityArmor();
+		for (ArmorType armorType : ArmorType.values())
 		{
-			GlStateManager.pushMatrix();
-			adjustForSneaking(entity);
-			if (entity.isChild() && !(entity instanceof EntityVillager))
-			{
-				GlStateManager.scale(0.75F, 0.75F, 0.75F);
-				GlStateManager.translate(0.0F, 1.0F, 0.0F);
-			}
-			head.postRender(scale);
-			GlStateManager.translate(0.0F, -scale * (8 + Configs.armorZFightingBufferScale), 0.0F);
-			GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
-			GlStateManager.rotate(180.0F, 1.0F, 0.0F, 0.0F);
-			
-			if (entity instanceof EntityVillager || entity instanceof EntityZombieVillager || entity instanceof AbstractIllager)
-				GlStateManager.translate(0.0F, scale * 2, 0.0F);
-			
-			GlStateManager.pushMatrix();
-			if (displayListsHelmet != null && (cap == null || !cap.hasArmorType(0)))
-				GlStateManager.callList(displayListsHelmet.get(0));
-			
-			GlStateManager.popMatrix();
-			if (displayListsSlotHelmet != null)
-			{
-				for (Integer i : displayListsSlotHelmet)
-					GlStateManager.callList(i);
-			}
-			GlStateManager.popMatrix();
-		}
-		List<Integer> displayListsChestplate = getStackDisplayLists(entity, scale, ArmorType.CHESTPLATE);
-		List<Integer> displayListsSlotChestplate = getSlotStackDisplayLists(entity, scale, cap, ArmorType.CHESTPLATE);
-		if (displayListsChestplate != null || displayListsSlotChestplate != null)
-		{
-			GlStateManager.pushMatrix();
-			adjustForSneaking(entity);
-			adjustForChildModel();
-			boolean isPassive = !isIllager || ((AbstractIllager) entity).getArmPose() == AbstractIllager.IllagerArmPose.CROSSED;
-			GlStateManager.pushMatrix();
-			if (displayListsChestplate != null && (cap == null || !cap.hasArmorType(1)))
-			{
-				renderArmorPiece(body, displayListsChestplate.get(0), scale, 8);
-				renderSleeve(displayListsChestplate.get(1), EnumHandSide.RIGHT, scale, isPassive);
-				renderSleeve(displayListsChestplate.get(2), EnumHandSide.LEFT, scale, isPassive);
-			}
-			GlStateManager.popMatrix();
-			if (displayListsSlotChestplate != null)
-			{
-				for (int i = 0; i < displayListsSlotChestplate.size(); i += 3)
-				{
-					renderArmorPiece(body, displayListsSlotChestplate.get(i), scale, 8);
-					renderSleeve(displayListsSlotChestplate.get(i + 1), EnumHandSide.RIGHT, scale, isPassive);
-					renderSleeve(displayListsSlotChestplate.get(i + 2), EnumHandSide.LEFT, scale, isPassive);
-				}
-			}
-			GlStateManager.popMatrix();
-		}
-		List<Integer> displayListsLeggings = getStackDisplayLists(entity, scale, ArmorType.LEGGINGS);
-		List<Integer> displayListsSlotLeggings = getSlotStackDisplayLists(entity, scale, cap, ArmorType.LEGGINGS);
-		if (displayListsLeggings != null || displayListsSlotLeggings != null)
-		{
-			GlStateManager.pushMatrix();
-			adjustForSneaking(entity);
-			adjustForChildModel();
-			GlStateManager.pushMatrix();
-			if (displayListsLeggings != null && (cap == null || !cap.hasArmorType(2)))
-			{
-				renderArmorPiece(body, displayListsLeggings.get(0), scale, 4);
-				renderLegPieces(displayListsLeggings.get(1), displayListsLeggings.get(2), scale, 8);
-			}
-			GlStateManager.popMatrix();
-			if (displayListsSlotLeggings != null)
-			{
-				for (int i = 0; i < displayListsSlotLeggings.size(); i += 3)
-				{
-					renderArmorPiece(body, displayListsSlotLeggings.get(i), scale, 4);
-					renderLegPieces(displayListsSlotLeggings.get(i + 1), displayListsSlotLeggings.get(i + 2), scale, 8);
-				}
-			}
-			GlStateManager.popMatrix();
-		}
-		List<Integer> displayListsBoots = getStackDisplayLists(entity, scale, ArmorType.BOOTS);
-		List<Integer> displayListsSlotBoots = getSlotStackDisplayLists(entity, scale, cap, ArmorType.BOOTS);
-		if (displayListsBoots != null || displayListsSlotBoots != null)
-		{
-			GlStateManager.pushMatrix();
-			adjustForSneaking(entity);
-			adjustForChildModel();
-			GlStateManager.translate(0.0F, scale * (Configs.armorZFightingBufferTranslationFeet), 0.0F);
-			GlStateManager.pushMatrix();
-			if (displayListsBoots != null && (cap == null || !cap.hasArmorType(3)))
-				renderLegPieces(displayListsBoots.get(0), displayListsBoots.get(1), scale, 4);
-			
-			GlStateManager.popMatrix();
-			if (displayListsSlotBoots != null)
-			{
-				for (int i = 0; i < displayListsSlotBoots.size(); i += 2)
-					renderLegPieces(displayListsSlotBoots.get(i), displayListsSlotBoots.get(i + 1), scale, 4);
-			}
-			
-			GlStateManager.popMatrix();
-		}
-		GlStateManager.disableBlend();
-	}
-	
-	private List<Integer> getStackDisplayLists(EntityLivingBase entity, float scale, ArmorType armorType)
-	{
-		return getDisplayLists(entity, scale, armorType, entity.getItemStackFromSlot(armorType.getEquipmentSlot()), null);
-	}
-	
-	private List<Integer> getSlotStackDisplayLists(EntityLivingBase entity, float scale, IChiseledArmorSlotsHandler cap, ArmorType armorType)
-	{
-		if (cap == null || !cap.hasArmor())
-			return null;
-		
-		return getDisplayLists(entity, scale, armorType, ItemStack.EMPTY, cap);
-	}
-	
-	private List<Integer> getDisplayLists(EntityLivingBase entity, float scale, ArmorType armorType, ItemStack stack, @Nullable IChiseledArmorSlotsHandler cap)
-	{
-		List<Integer> displayLists = null;
-		int countSet = cap == null ? 1 : ChiseledArmorSlotsHandler.COUNT_SETS;
-		for (int i = 0; i < countSet; i++)
-		{
-			if (cap != null)
-			{
-				if (!cap.hasArmorSet(i))
-					continue;
-				
-				stack = cap.getStackInSlot(i * ChiseledArmorSlotsHandler.COUNT_TYPES + armorType.ordinal());
-			}
-			if (stack.hasTagCompound() && stack.getItem() instanceof ItemChiseledArmor)
-			{
-				NBTTagCompound nbt = stack.getTagCompound();
-				NBTTagCompound armoreData = ItemStackHelper.getArmorData(nbt);
-				if (!armoreData.getBoolean(NBTKeys.ARMOR_NOT_EMPTY))
-					continue;
-				
-				List<Integer> displayListsItem = movingPartsDisplayListsMap.get(armoreData);
-				if (displayListsItem == null)
-					displayListsItem = addMovingPartsDisplayListsToMap(entity, scale, nbt, armorType);
-				
-				if (displayLists == null)
-					displayLists = new ArrayList<>();
-				
-				displayLists.addAll(displayListsItem);
-			}
-		}
-		return displayLists;
-	}
-	
-	private void adjustForSneaking(EntityLivingBase entity)
-	{
-		if (entity.isSneaking())
-			GlStateManager.translate(0.0F, 0.2F, 0.0F);
-	}
-	
-	private void adjustForChildModel()
-	{
-		if (model.isChild)
-		{
-			GlStateManager.translate(0.0F, 0.75F, 0.0F);
-			GlStateManager.scale(0.5F, 0.5F, 0.5F);
+			int replacementSlot = armorType.ordinal();
+			boolean vanityOverridesEquipment = replacementSlot < vanityArmor.size()
+					&& isChiseledArmor(vanityArmor.get(replacementSlot), armorType);
+
+			if (!vanityOverridesEquipment)
+				renderStack(access.extrabitmanipulation$getEquipment(armorType.getEquipmentSlot()), armorType,
+						parts, owner, poseStack, collector, packedLight, state);
+
+			for (int slot = armorType.ordinal(); slot < vanityArmor.size(); slot += ArmorType.values().length)
+				renderStack(vanityArmor.get(slot), armorType, parts, owner, poseStack, collector, packedLight, state);
 		}
 	}
-	
-	private List<Integer> addMovingPartsDisplayListsToMap(EntityLivingBase entity, float scale, NBTTagCompound armorNbt, ArmorType armorType)
+
+	private void renderStack(ItemStack stack, ArmorType armorType, Parts parts, LivingEntity owner,
+			PoseStack poseStack, SubmitNodeCollector collector, int packedLight, S state)
 	{
-		List<Integer> movingPartsDisplayLists = new ArrayList<>();
-		for (int i = 0; i < armorType.getMovingpartCount(); i++)
-			movingPartsDisplayLists.add(new DataChiseledArmorPiece(armorNbt, armorType).generateDisplayList(i, entity, scale));
-		
-		movingPartsDisplayListsMap.put(ItemStackHelper.getArmorData(armorNbt), movingPartsDisplayLists);
-		return movingPartsDisplayLists;
+		if (!(stack.getItem() instanceof ItemChiseledArmor armor) || armor.armorType != armorType)
+			return;
+
+		DataChiseledArmorPiece armorPiece = getArmorPiece(stack, armorType);
+		if (ChiseledArmorShellModel.shouldRender(Configs.armorModelRenderMode,
+				ItemStackHelper.isChiseledArmorNotEmpty(stack)))
+			renderShell(stack, armor, parts, owner, poseStack, collector, packedLight);
+		if (armorPiece == null)
+			return;
+
+		switch (armorType)
+		{
+			case HELMET -> renderHead(armorPiece, parts, owner, poseStack, collector, packedLight, state);
+			case CHESTPLATE ->
+			{
+				renderPart(armorPiece, 0, parts.root(), parts.body(), 0.0F, 8.0F, false,
+						owner, poseStack, collector, packedLight, state);
+				boolean crossed = parts.crossedArms() != null
+						&& (!(state instanceof IllagerRenderState illager)
+								|| illager.armPose == AbstractIllager.IllagerArmPose.CROSSED);
+				renderSleeve(armorPiece, 1, HumanoidArm.RIGHT, crossed, parts, owner,
+						poseStack, collector, packedLight, state);
+				renderSleeve(armorPiece, 2, HumanoidArm.LEFT, crossed, parts, owner,
+						poseStack, collector, packedLight, state);
+			}
+			case LEGGINGS ->
+			{
+				renderPart(armorPiece, 0, parts.root(), parts.body(), 0.0F, 4.0F, false,
+						owner, poseStack, collector, packedLight, state);
+				renderLegs(armorPiece, 1, 2, 8.0F, parts, owner, poseStack, collector, packedLight, state);
+			}
+			case BOOTS ->
+			{
+				poseStack.pushPose();
+				poseStack.translate(0.0F, PIXEL * Configs.armorZFightingBufferTranslationFeet, 0.0F);
+				renderLegs(armorPiece, 0, 1, 4.0F, parts, owner, poseStack, collector, packedLight, state);
+				poseStack.popPose();
+			}
+		}
 	}
-	
-	private void renderLegPieces(int displayListRight, int displayListLeft, float scale, float offsetY)
+
+	private void renderShell(ItemStack stack, ItemChiseledArmor armor, Parts parts, LivingEntity owner,
+			PoseStack poseStack, SubmitNodeCollector collector, int packedLight)
 	{
-		renderArmorPiece(rightLeg, displayListRight, scale, isVex ? -scale * 2 : 0.0F, offsetY);
-		if (!isVex)
-			renderArmorPiece(leftLeg, displayListLeft, scale, offsetY);
+		ChiseledArmorShellModel.Parts shell = ChiseledArmorShellModel.get(
+				Configs.armorZFightingBufferScale, Configs.armorZFightingBufferScaleRightLegOrFoot);
+		Identifier texture = armor.getArmorMaterial() == ArmorMaterials.DIAMOND
+				? DIAMOND_SHELL_TEXTURE : IRON_SHELL_TEXTURE;
+		int overlay = OverlayTexture.NO_OVERLAY;
+		switch (armor.armorType)
+		{
+			case HELMET -> renderShellPart(shell.head(), parts.root(), null, parts.head(), owner instanceof ZombieVillager,
+					stack, texture, poseStack, collector, packedLight, overlay);
+			case CHESTPLATE ->
+			{
+				renderShellPart(shell.body(), parts.root(), null, parts.body(), false,
+						stack, texture, poseStack, collector, packedLight, overlay);
+				renderShellPart(shell.rightArm(), parts.root(), parts.armParent(), parts.rightArm(), false,
+						stack, texture, poseStack, collector, packedLight, overlay);
+				renderShellPart(shell.leftArm(), parts.root(), parts.armParent(), parts.leftArm(), false,
+						stack, texture, poseStack, collector, packedLight, overlay);
+			}
+			case LEGGINGS ->
+			{
+				renderShellPart(shell.pelvis(), parts.root(), null, parts.body(), false,
+						stack, texture, poseStack, collector, packedLight, overlay);
+				renderShellPart(shell.rightLeg(), parts.root(), null, parts.rightLeg(), false,
+						stack, texture, poseStack, collector, packedLight, overlay);
+				renderShellPart(shell.leftLeg(), parts.root(), null, parts.leftLeg(), false,
+						stack, texture, poseStack, collector, packedLight, overlay);
+			}
+			case BOOTS ->
+			{
+				renderShellPart(shell.rightBoot(), parts.root(), null, parts.rightLeg(), false,
+						stack, texture, poseStack, collector, packedLight, overlay);
+				renderShellPart(shell.leftBoot(), parts.root(), null, parts.leftLeg(), false,
+						stack, texture, poseStack, collector, packedLight, overlay);
+			}
+		}
 	}
-	
-	private void renderArmorPiece(ModelRenderer modelArmorPiece, int displayList, float scale, float offsetX, float offsetY)
+
+	private static void renderShellPart(ModelPart shellPart, ModelPart root, ModelPart parent,
+			ModelPart modelPart, boolean zombieVillagerHead, ItemStack stack, Identifier texture,
+			PoseStack poseStack, SubmitNodeCollector collector, int packedLight, int overlay)
 	{
-		GlStateManager.pushMatrix();
-		modelArmorPiece.postRender(scale);
-		renderArmorPiece(displayList, scale, offsetX, offsetY);
+		if (shellPart == null || root == null || modelPart == null)
+			return;
+		poseStack.pushPose();
+		root.translateAndRotate(poseStack);
+		if (parent != null)
+			parent.translateAndRotate(poseStack);
+		modelPart.translateAndRotate(poseStack);
+		if (zombieVillagerHead)
+			poseStack.translate(0.0F, -2.0F * PIXEL, 0.0F);
+		collector.submitModelPart(shellPart, poseStack, RenderTypes.armorCutoutNoCull(texture),
+				packedLight, overlay, null);
+		if (stack.hasFoil())
+			collector.submitModelPart(shellPart, poseStack, RenderTypes.armorEntityGlint(),
+					packedLight, overlay, null);
+		poseStack.popPose();
 	}
-	
-	private void renderArmorPiece(ModelRenderer modelArmorPiece, int displayList, float scale, float offsetY)
+
+	private void renderHead(DataChiseledArmorPiece armorPiece, Parts parts, LivingEntity owner,
+			PoseStack poseStack, SubmitNodeCollector collector, int packedLight, S state)
 	{
-		renderArmorPiece(modelArmorPiece, displayList, scale, 0.0F, offsetY);
+		if (parts.head() == null)
+			return;
+
+		poseStack.pushPose();
+		parts.root().translateAndRotate(poseStack);
+		parts.head().translateAndRotate(poseStack);
+		poseStack.translate(0.0F, -PIXEL * (8.0F + Configs.armorZFightingBufferScale), 0.0F);
+		poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+		poseStack.mulPose(Axis.XP.rotationDegrees(180.0F));
+		if (owner instanceof Villager || owner instanceof ZombieVillager || owner instanceof AbstractIllager)
+			poseStack.translate(0.0F, PIXEL * 2.0F, 0.0F);
+
+		renderItems(armorPiece, 0, false, owner, poseStack, collector, packedLight, state);
+		poseStack.popPose();
 	}
-	
-	private void renderArmorPiece(int displayList, float scale, float offsetX, float offsetY)
+
+	private void renderLegs(DataChiseledArmorPiece armorPiece, int rightPart, int leftPart, float offsetY,
+			Parts parts, LivingEntity owner, PoseStack poseStack, SubmitNodeCollector collector,
+			int packedLight, S state)
 	{
-		GlStateManager.rotate(180.0F, 0.0F, 0.0F, 1.0F);
-		GlStateManager.translate(offsetX, -scale * offsetY, 0.0F);
-		GlStateManager.callList(displayList);
-		GlStateManager.popMatrix();
+		if (parts.rightLeg() != null)
+			renderPart(armorPiece, rightPart, parts.root(), parts.rightLeg(),
+					parts.vex() ? -PIXEL * 2.0F : 0.0F, offsetY, true,
+					owner, poseStack, collector, packedLight, state);
+		if (!parts.vex() && parts.leftLeg() != null)
+			renderPart(armorPiece, leftPart, parts.root(), parts.leftLeg(), 0.0F, offsetY, false,
+					owner, poseStack, collector, packedLight, state);
 	}
-	
-	private void renderSleeve(int displayList, EnumHandSide handSide, float scale, boolean isPassive)
+
+	private void renderSleeve(DataChiseledArmorPiece armorPiece, int partIndex, HumanoidArm arm,
+			boolean crossed, Parts parts, LivingEntity owner, PoseStack poseStack,
+			SubmitNodeCollector collector, int packedLight, S state)
 	{
-		GlStateManager.pushMatrix();
+		ModelPart armPart = arm == HumanoidArm.RIGHT ? parts.rightArm() : parts.leftArm();
+		if (!crossed && armPart == null)
+			return;
+
+		poseStack.pushPose();
 		int armOffset;
-		if (villagerArms != null && isPassive)
+		if (crossed)
 		{
-			villagerArms.postRender(scale);
+			parts.root().translateAndRotate(poseStack);
+			parts.crossedArms().translateAndRotate(poseStack);
 			armOffset = 6;
 		}
-		else
+		else if (getParentModel() instanceof ArmedModel<?> armedModel && !parts.vex())
 		{
-			ModelRenderer modelArm = handSide == EnumHandSide.RIGHT ? rightArm : leftArm;
-			if (smallArms)
-			{
-				float f = handSide == EnumHandSide.RIGHT ? -0.5F : 0.5F;
-				modelArm.rotationPointX += f;
-				((ModelBiped) model).postRenderArm(scale, handSide);
-				modelArm.rotationPointX -= f;
-			}
-			else
-				modelArm.postRender(scale);
-			
+			translateToArm(armedModel, state, arm, poseStack);
 			armOffset = 1;
 		}
-		renderArmorPiece(displayList, scale, (handSide == EnumHandSide.LEFT ? -armOffset : armOffset) * scale, 6);
+		else
+		{
+			parts.root().translateAndRotate(poseStack);
+			if (parts.armParent() != null)
+				parts.armParent().translateAndRotate(poseStack);
+			armPart.translateAndRotate(poseStack);
+			armOffset = 1;
+		}
+
+		poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F));
+		poseStack.translate((arm == HumanoidArm.LEFT ? -armOffset : armOffset) * PIXEL, -6.0F * PIXEL, 0.0F);
+		renderItems(armorPiece, partIndex, false, owner, poseStack, collector, packedLight, state);
+		poseStack.popPose();
 	}
-	
-	@Override
-	public boolean shouldCombineTextures()
+
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	private static void translateToArm(ArmedModel model, LivingEntityRenderState state, HumanoidArm arm,
+			PoseStack poseStack)
 	{
-		return false;
+		model.translateToHand(state, arm, poseStack);
 	}
-	
+
+	private void renderPart(DataChiseledArmorPiece armorPiece, int partIndex, ModelPart root,
+			ModelPart modelPart, float offsetX, float offsetY, boolean rightLegOrFoot,
+			LivingEntity owner, PoseStack poseStack, SubmitNodeCollector collector, int packedLight, S state)
+	{
+		if (modelPart == null)
+			return;
+
+		poseStack.pushPose();
+		root.translateAndRotate(poseStack);
+		modelPart.translateAndRotate(poseStack);
+		poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F));
+		poseStack.translate(offsetX, -offsetY * PIXEL, 0.0F);
+		renderItems(armorPiece, partIndex, rightLegOrFoot, owner, poseStack, collector, packedLight, state);
+		poseStack.popPose();
+	}
+
+	private void renderItems(DataChiseledArmorPiece armorPiece, int partIndex, boolean rightLegOrFoot,
+			LivingEntity owner, PoseStack poseStack, SubmitNodeCollector collector, int packedLight, S state)
+	{
+		for (ArmorItem armorItem : armorPiece.getArmorItemsForPart(partIndex))
+		{
+			if (armorItem.isEmpty())
+				continue;
+
+			ItemStackRenderState itemState = new ItemStackRenderState();
+			ItemStack childStack = armorItem.getStack();
+			itemModelResolver.updateForLiving(itemState, childStack, ItemDisplayContext.NONE, owner);
+			if (itemState.isEmpty())
+				continue;
+
+			Matrix4f transform = new Matrix4f();
+			GlOperation.apply(armorPiece.getGlobalGlOperations(true), transform);
+			armorItem.applyOperations(transform);
+			GlOperation.apply(armorPiece.getGlobalGlOperations(false), transform);
+
+			float scale = 32.0F * PIXEL + Configs.armorZFightingBufferScale;
+			if (rightLegOrFoot)
+				scale += Configs.armorZFightingBufferScaleRightLegOrFoot;
+			if (ChiselsAndBitsAPIAccess.apiInstance.getItemType(childStack) != ItemType.CHISELED_BLOCK)
+				scale *= 0.5F;
+
+			poseStack.pushPose();
+			poseStack.mulPose(transform);
+			poseStack.scale(scale, scale, scale);
+			poseStack.translate(-0.5F, -0.5F, -0.5F);
+			itemState.submit(poseStack, collector, packedLight,
+					LivingEntityRenderer.getOverlayCoords(state, 0.0F), state.outlineColor);
+			poseStack.popPose();
+		}
+	}
+
+	private static boolean isChiseledArmor(ItemStack stack, ArmorType armorType)
+	{
+		return stack.getItem() instanceof ItemChiseledArmor armor && armor.armorType == armorType;
+	}
+
+	private static DataChiseledArmorPiece getArmorPiece(ItemStack stack, ArmorType armorType)
+	{
+		if (!(stack.getItem() instanceof ItemChiseledArmor armor) || armor.armorType != armorType)
+			return null;
+
+		CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+		if (customData == null)
+			return null;
+
+		CompoundTag armorData = customData.copyTag().getCompoundOrEmpty(NBTKeys.ARMOR_DATA);
+		if (!armorData.getBooleanOr(NBTKeys.ARMOR_NOT_EMPTY, false)
+				|| armorData.getIntOr(NBTKeys.ARMOR_TYPE, -1) != armorType.ordinal())
+			return null;
+		return ChiseledArmorStackHandeler.resolveArmorPiece(armorData);
+	}
+
+	private static Parts resolveParts(EntityModel<?> model)
+	{
+		ModelPart root = model.root();
+		if (model instanceof HumanoidModel<?> humanoid)
+			return new Parts(root, humanoid.head, humanoid.body, null, humanoid.rightLeg, humanoid.leftLeg,
+					humanoid.rightArm, humanoid.leftArm, null, false);
+
+		ModelPart head = child(root, "head");
+		ModelPart body = child(root, "body");
+		if (model instanceof VexModel)
+			return new Parts(root, head, body, null, body, null,
+					child(body, "right_arm"), child(body, "left_arm"), body, true);
+
+		return new Parts(root, head, body, child(root, "arms"), child(root, "right_leg"),
+				child(root, "left_leg"), child(root, "right_arm"), child(root, "left_arm"), null, false);
+	}
+
+	private static ModelPart child(ModelPart parent, String name)
+	{
+		return parent != null && parent.hasChild(name) ? parent.getChild(name) : null;
+	}
+
+	private record Parts(ModelPart root, ModelPart head, ModelPart body, ModelPart crossedArms,
+			ModelPart rightLeg, ModelPart leftLeg, ModelPart rightArm, ModelPart leftArm,
+			ModelPart armParent, boolean vex) {}
 }

@@ -1,71 +1,70 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-
 import java.util.Map;
 
-import mod.chiselsandbits.api.IBitBrush;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
+import com.phylogeny.extrabitmanipulation.container.ContainerHeldItem;
 import com.phylogeny.extrabitmanipulation.helper.BitIOHelper;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
+import mod.chiselsandbits.api.IBitBrush;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 
-public class PacketOverwriteStackBitMappings extends PacketBitMapIO
+public final class PacketOverwriteStackBitMappings extends PacketBitMapIO
 {
-	private Map<IBlockState, IBitBrush> bitMap;
-	
-	public PacketOverwriteStackBitMappings() {}
-	
-	public PacketOverwriteStackBitMappings(Map<IBlockState, IBitBrush> bitMap, String nbtKey, boolean saveStatesById)
+	public static final CustomPacketPayload.Type<PacketOverwriteStackBitMappings> TYPE =
+			type("overwrite_stack_bit_mappings");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketOverwriteStackBitMappings> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketOverwriteStackBitMappings::write,
+					PacketOverwriteStackBitMappings::new);
+
+	private Map<BlockState, IBitBrush> bitMap;
+
+	public PacketOverwriteStackBitMappings(Map<BlockState, IBitBrush> bitMap, String nbtKey,
+			boolean saveStatesById)
 	{
 		super(nbtKey, saveStatesById);
 		this.bitMap = bitMap;
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	private PacketOverwriteStackBitMappings(FriendlyByteBuf buffer)
 	{
-		super.toBytes(buffer);
-		BitIOHelper.stateToBitMapToBytes(buffer, bitMap);
-	}
-	
-	@Override
-	public void fromBytes(ByteBuf buffer)
-	{
-		super.fromBytes(buffer);
+		super(buffer);
 		bitMap = BitIOHelper.stateToBitMapFromBytes(buffer);
 	}
-	
-	public static class Handler implements IMessageHandler<PacketOverwriteStackBitMappings, IMessage>
+
+	@Override
+	public void write(FriendlyByteBuf buffer)
 	{
-		@Override
-		public IMessage onMessage(final PacketOverwriteStackBitMappings message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = player.getHeldItemMainhand();
-					if (ItemStackHelper.isModelingToolStack(stack))
-					{
-						BitIOHelper.writeStateToBitMapToNBT(stack, message.nbtKey, message.bitMap, message.saveStatesById);
-						player.inventoryContainer.detectAndSendChanges();
-					}
-				}
-			});
-			return null;
-		}
-		
+		super.write(buffer);
+		BitIOHelper.stateToBitMapToBytes(buffer, bitMap);
 	}
-	
+
+	@Override
+	public void read(FriendlyByteBuf buffer)
+	{
+		super.read(buffer);
+		bitMap = BitIOHelper.stateToBitMapFromBytes(buffer);
+	}
+
+	@Override
+	public void server(ServerPlayer player)
+	{
+		ItemStack stack = ContainerHeldItem.getOpenHeldStack(player);
+		if (!hasValidMapKey() || !ItemStackHelper.isModelingToolStack(stack))
+			return;
+
+		BitIOHelper.writeStateToBitMapToNBT(stack, nbtKey, bitMap, saveStatesById);
+		player.containerMenu.broadcastChanges();
+	}
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
+	{
+		return TYPE;
+	}
 }

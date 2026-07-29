@@ -1,29 +1,28 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import com.phylogeny.extrabitmanipulation.network.ModPacket;
+import net.minecraft.network.FriendlyByteBuf;
 
-public abstract class PacketInt implements IMessage
-{
-	protected int value;
-	
-	public PacketInt() {}
-	
-	public PacketInt(int value)
-	{
-		this.value = value;
-	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
-	{
-		buffer.writeInt(value);
-	}
-	
-	@Override
-	public void fromBytes(ByteBuf buffer)
-	{
-		value = buffer.readInt();
-	}
-	
+public abstract class PacketInt extends ModPacket {
+    protected int value;
+
+    protected PacketInt() {}
+
+    protected PacketInt(int value) {
+        this.value = value;
+    }
+
+    protected PacketInt(FriendlyByteBuf buffer) {
+        read(buffer);
+    }
+
+    @Override
+    public void write(FriendlyByteBuf buffer) {
+        buffer.writeInt(value);
+    }
+
+    @Override
+    public void read(FriendlyByteBuf buffer) {
+        value = buffer.readInt();
+    }
 }

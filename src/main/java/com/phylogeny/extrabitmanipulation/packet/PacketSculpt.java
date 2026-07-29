@@ -1,80 +1,77 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
-import com.phylogeny.extrabitmanipulation.helper.BitIOHelper;
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper.SculptingData;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.item.ItemSculptingTool;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
-public class PacketSculpt extends PacketBlockInteraction implements IMessage
+public final class PacketSculpt extends PacketBlockInteraction
 {
-	private Vec3d drawnStartPoint;
-	private SculptingData sculptingData = new SculptingData();
-	
-	public PacketSculpt() {}
-	
-	public PacketSculpt(BlockPos pos, EnumFacing side, Vec3d hit, Vec3d drawnStartPoint, SculptingData sculptingData)
+	public static final CustomPacketPayload.Type<PacketSculpt> TYPE = type("sculpt");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketSculpt> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketSculpt::write, PacketSculpt::new);
+
+	private Vec3 drawnStartPoint;
+	private SculptingData sculptingData;
+
+	public PacketSculpt(BlockPos pos, Direction side, Vec3 hit, Vec3 drawnStartPoint, SculptingData sculptingData)
 	{
 		super(pos, side, hit);
 		this.drawnStartPoint = drawnStartPoint;
 		this.sculptingData = sculptingData;
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	private PacketSculpt(FriendlyByteBuf buffer)
 	{
-		super.toBytes(buffer);
-		if (BitIOHelper.notNullToBuffer(buffer, drawnStartPoint))
+		read(buffer);
+	}
+
+	@Override
+	public void read(FriendlyByteBuf buffer)
+	{
+		super.read(buffer);
+		if (buffer.readBoolean())
+			drawnStartPoint = new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+		else
+			drawnStartPoint = null;
+		sculptingData = new SculptingData();
+		sculptingData.fromBytes((RegistryFriendlyByteBuf) buffer);
+	}
+
+	@Override
+	public void write(FriendlyByteBuf buffer)
+	{
+		super.write(buffer);
+		buffer.writeBoolean(drawnStartPoint != null);
+		if (drawnStartPoint != null)
 		{
 			buffer.writeDouble(drawnStartPoint.x);
 			buffer.writeDouble(drawnStartPoint.y);
 			buffer.writeDouble(drawnStartPoint.z);
 		}
-		sculptingData.toBytes(buffer);
+		sculptingData.toBytes((RegistryFriendlyByteBuf) buffer);
 	}
-	
+
 	@Override
-	public void fromBytes(ByteBuf buffer)
+	public void server(ServerPlayer player)
 	{
-		super.fromBytes(buffer);
-		if (buffer.readBoolean())
-			drawnStartPoint = new Vec3d(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
-		
-		sculptingData.fromBytes(buffer);
+		ItemStack stack = player.getMainHandItem();
+		if (ItemStackHelper.isSculptingToolStack(stack))
+			((ItemSculptingTool) stack.getItem()).sculptBlocks(stack, player, player.level(), pos, side, hit,
+					drawnStartPoint, sculptingData);
 	}
-	
-	public static class Handler implements IMessageHandler<PacketSculpt, IMessage>
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
 	{
-		@Override
-		public IMessage onMessage(final PacketSculpt message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = player.getHeldItemMainhand();
-					if (ItemStackHelper.isSculptingToolStack(stack))
-						((ItemSculptingTool) stack.getItem()).sculptBlocks(stack, player, player.world, message.pos,
-								message.side, message.hit, message.drawnStartPoint, message.sculptingData);
-				}
-			});
-			return null;
-		}
-		
+		return TYPE;
 	}
-	
 }

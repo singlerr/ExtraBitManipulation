@@ -1,35 +1,6 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
-import javax.annotation.Nullable;
-
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.OpenGlHelper;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.inventory.ClickType;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.text.TextFormatting;
-
-import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
-
+import com.mojang.blaze3d.platform.InputConstants;
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.armor.ArmorItem;
 import com.phylogeny.extrabitmanipulation.armor.DataChiseledArmorPiece;
@@ -37,16 +8,17 @@ import com.phylogeny.extrabitmanipulation.armor.GlOperation;
 import com.phylogeny.extrabitmanipulation.armor.GlOperation.GlOperationType;
 import com.phylogeny.extrabitmanipulation.armor.ModelPartConcealer;
 import com.phylogeny.extrabitmanipulation.armor.capability.ChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.client.GuiHelper;
+import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonBase;
 import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonHelp;
 import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonSelect;
 import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonSelectTextured;
 import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonTab;
 import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonTextured;
+import com.phylogeny.extrabitmanipulation.container.ContainerPlayerInventory;
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.init.ItemsExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.init.PacketRegistration;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorMovingPart;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
@@ -54,961 +26,1102 @@ import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ModelMovingPart
 import com.phylogeny.extrabitmanipulation.packet.PacketChangeArmorItemList;
 import com.phylogeny.extrabitmanipulation.packet.PacketChangeArmorItemList.ListOperation;
 import com.phylogeny.extrabitmanipulation.packet.PacketChangeGlOperationList;
+import com.phylogeny.extrabitmanipulation.packet.PacketCursorStack;
 import com.phylogeny.extrabitmanipulation.packet.PacketOpenChiseledArmorGui;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetModelPartConcealed;
-import com.phylogeny.extrabitmanipulation.proxy.ProxyCommon;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
-public class GuiChiseledArmor extends GuiContainer
+public final class GuiChiseledArmor extends AbstractContainerScreen<ContainerPlayerInventory>
 {
-	public static final ResourceLocation TEXTURE_GUI = new ResourceLocation(Reference.MOD_ID, "textures/guis/chiseled_armor.png");
-	public static final int HELP_TEXT_BACKGROUNG_COLOR = 1694460416;
-	private static final ResourceLocation TEXTURE_ROTATION = new ResourceLocation(Reference.MOD_ID, "textures/guis/rotation_large.png");
-	private static final ResourceLocation TEXTURE_TRANSLATION = new ResourceLocation(Reference.MOD_ID, "textures/guis/translation_large.png");
-	private static final ResourceLocation TEXTURE_SCALE = new ResourceLocation(Reference.MOD_ID, "textures/guis/scale_large.png");
-	private static final ResourceLocation TEXTURE_ILLUMINATION_OFF = new ResourceLocation(Reference.MOD_ID, "textures/guis/full_illumination_off.png");
-	private static final ResourceLocation TEXTURE_ILLUMINATION_ON = new ResourceLocation(Reference.MOD_ID, "textures/guis/full_illumination_on.png");
-	private static final ResourceLocation TEXTURE_PLAYER_FOLLOW_CURSOR = new ResourceLocation(Reference.MOD_ID, "textures/guis/player_follow_cursor.png");
-	private static final ResourceLocation TEXTURE_PLAYER_ROTATE = new ResourceLocation(Reference.MOD_ID, "textures/guis/player_rotate.png");
-	private static final ResourceLocation TEXTURE_SCALE_PIXEL = new ResourceLocation(Reference.MOD_ID, "textures/guis/scale_pixel.png");
-	private static final ResourceLocation TEXTURE_SCALE_METER = new ResourceLocation(Reference.MOD_ID, "textures/guis/scale_meter.png");
-	private static final ResourceLocation TEXTURE_ADD = new ResourceLocation(Reference.MOD_ID, "textures/guis/add.png");
-	private static final ResourceLocation TEXTURE_DELETE = new ResourceLocation(Reference.MOD_ID, "textures/guis/delete.png");
-	private static final ResourceLocation TEXTURE_MOVE_UP = new ResourceLocation(Reference.MOD_ID, "textures/guis/move_up.png");
-	private static final ResourceLocation TEXTURE_MOVE_DOWN = new ResourceLocation(Reference.MOD_ID, "textures/guis/move_down.png");
-	private static final String[] GL_OPERATION_TITLES = new String[]{"Rotation", "Translation", "Scale"};
-	private static final String[] GL_OPERATION_DATA_TITLES = new String[]{"X component", "Y component", "Z component", "Angle"};
-	private static String glOperationHoverHelpText, glOperationHoverKeysHelpText;
-	private static final float PLAYER_HEIGHT_HALF = 37.25F;
+	public static final Identifier TEXTURE_GUI =
+			ExtraBitManipulation.id("textures/guis/chiseled_armor.png");
+	public static final int HELP_TEXT_BACKGROUNG_COLOR = 0x65008800;
+	private static final Identifier TEXTURE_ROTATION =
+			ExtraBitManipulation.id("textures/guis/rotation_large.png");
+	private static final Identifier TEXTURE_TRANSLATION =
+			ExtraBitManipulation.id("textures/guis/translation_large.png");
+	private static final Identifier TEXTURE_SCALE =
+			ExtraBitManipulation.id("textures/guis/scale_large.png");
+	private static final Identifier TEXTURE_ILLUMINATION_OFF =
+			ExtraBitManipulation.id("textures/guis/full_illumination_off.png");
+	private static final Identifier TEXTURE_ILLUMINATION_ON =
+			ExtraBitManipulation.id("textures/guis/full_illumination_on.png");
+	private static final Identifier TEXTURE_PLAYER_FOLLOW_CURSOR =
+			ExtraBitManipulation.id("textures/guis/player_follow_cursor.png");
+	private static final Identifier TEXTURE_PLAYER_ROTATE =
+			ExtraBitManipulation.id("textures/guis/player_rotate.png");
+	private static final Identifier TEXTURE_SCALE_PIXEL =
+			ExtraBitManipulation.id("textures/guis/scale_pixel.png");
+	private static final Identifier TEXTURE_SCALE_METER =
+			ExtraBitManipulation.id("textures/guis/scale_meter.png");
+	private static final Identifier TEXTURE_ADD =
+			ExtraBitManipulation.id("textures/guis/add.png");
+	private static final Identifier TEXTURE_DELETE =
+			ExtraBitManipulation.id("textures/guis/delete.png");
+	private static final Identifier TEXTURE_MOVE_UP =
+			ExtraBitManipulation.id("textures/guis/move_up.png");
+	private static final Identifier TEXTURE_MOVE_DOWN =
+			ExtraBitManipulation.id("textures/guis/move_down.png");
+	private static final String[] GL_OPERATION_TITLES = {"Rotation", "Translation", "Scale"};
+	private static final String[] GL_OPERATION_DATA_TITLES =
+			{"X component", "Y component", "Z component", "Angle"};
 	private static final float PLAYER_HEIGHT_EYES = 64.5F;
-	private GuiListArmorItem[][] armorItemLists = new GuiListArmorItem[4][3];
-	private List<GuiListGlOperation>[][] armorItemGlLists = new ArrayList[4][3];
-	private GuiListGlOperation[] globalPreGlLists = new GuiListGlOperation[4];
-	private GuiListGlOperation[] globalPostGlLists = new GuiListGlOperation[4];
-	private DataChiseledArmorPiece[] armorPieces = new DataChiseledArmorPiece[4];
-	private GuiButtonTab[][] tabButtons = new GuiButtonTab[4][4];
-	private GuiButtonTextured[][][] concealmentCheckBoxes = new GuiButtonTextured[4][3][2];
-	private GuiButtonTab[] tabButtonsArmorSet = new GuiButtonTab[5];
-	private GuiListGlOperation emptyGlList;
-	private GuiButtonSelectTextured buttonFullIlluminationOff, buttonFullIlluminationOn, buttonPlayerFollowCursor, buttonPlayerRotate, buttonScalePixel,
-									buttonScaleMeter, buttonItemAdd, buttonItemDelete, buttonGlAdd, buttonGlDelete, buttonGlMoveUp, buttonGlMoveDown,
-									buttonAddRotation, buttonAddTranslation, buttonAddScale;
-	private GuiButtonSelect buttonGlItems, buttonGlPre, buttonGlPost, buttonScale;
+	private static final int FULL_BRIGHT = 0x00F000F0;
+
+	private final GuiListArmorItem[][] armorItemLists = new GuiListArmorItem[4][3];
+	@SuppressWarnings("unchecked")
+	private final List<GuiListGlOperation<?>>[][] armorItemGlLists = new ArrayList[4][3];
+	private final GuiListGlOperation<?>[] globalPreGlLists = new GuiListGlOperation<?>[4];
+	private final GuiListGlOperation<?>[] globalPostGlLists = new GuiListGlOperation<?>[4];
+	private final DataChiseledArmorPiece[] armorPieces = new DataChiseledArmorPiece[4];
+	private final GuiButtonTab[][] tabButtons = new GuiButtonTab[4][4];
+	private final GuiButtonTextured[][][] concealmentCheckBoxes = new GuiButtonTextured[4][3][2];
+	private final GuiButtonTab[] tabButtonsArmorSet = new GuiButtonTab[5];
+	private final List<GuiButtonBase> customButtons = new ArrayList<>();
+
+	private GuiListGlOperation<?> emptyGlList;
+	private GuiButtonSelectTextured buttonFullIlluminationOff;
+	private GuiButtonSelectTextured buttonFullIlluminationOn;
+	private GuiButtonSelectTextured buttonPlayerFollowCursor;
+	private GuiButtonSelectTextured buttonPlayerRotate;
+	private GuiButtonSelectTextured buttonScalePixel;
+	private GuiButtonSelectTextured buttonScaleMeter;
+	private GuiButtonSelectTextured buttonItemAdd;
+	private GuiButtonSelectTextured buttonItemDelete;
+	private GuiButtonSelectTextured buttonGlAdd;
+	private GuiButtonSelectTextured buttonGlDelete;
+	private GuiButtonSelectTextured buttonGlMoveUp;
+	private GuiButtonSelectTextured buttonGlMoveDown;
+	private GuiButtonSelectTextured buttonAddRotation;
+	private GuiButtonSelectTextured buttonAddTranslation;
+	private GuiButtonSelectTextured buttonAddScale;
+	private GuiButtonSelect buttonGlItems;
+	private GuiButtonSelect buttonGlPre;
+	private GuiButtonSelect buttonGlPost;
+	private GuiButtonSelect buttonScale;
 	private GuiButtonHelp buttonHelp;
-	private AxisAlignedBB boxPlayer, boxArmorItem, boxGlOperation, boxTitleItems, boxTitleGlOperations;
-	private AxisAlignedBB[] boxesData = new AxisAlignedBB[4];
-	private boolean playerBoxClicked;
-	private int indexArmorSet,selectedTabIndex, selectedSubTabIndex, mouseInitialX, mouseInitialY;
-	private float playerScale;
-	private Vec3d playerRotation, playerTranslation, playerTranslationInitial;
+	private AABB boxPlayer;
+	private AABB boxArmorItem;
+	private AABB boxGlOperation;
+	private AABB boxTitleItems;
+	private AABB boxTitleGlOperations;
+	private final AABB[] boxesData = new AABB[4];
+	private String glOperationHoverHelpText;
+	private String glOperationHoverKeysHelpText;
+
+	private int indexArmorSet;
+	private int selectedTabIndex;
+	private int selectedSubTabIndex = 1;
+	private int lastMouseX;
+	private int lastMouseY;
+	private float playerScale = 1.0F;
+	private Vec3 playerRotation = new Vec3(30, -45, 0);
+	private Vec3 playerTranslation = Vec3.ZERO;
+	private Vec3 dragStartTranslation = Vec3.ZERO;
+	private double dragStartX;
+	private double dragStartY;
+	private boolean playerDragging;
+	private int playerDragButton;
 	private ItemStack copiedArmorItem = ItemStack.EMPTY;
-	private NBTTagCompound copiedArmorItemGlOperations = new NBTTagCompound();
-	private NBTTagCompound copiedGlOperation;
+	private CompoundTag copiedArmorItemGlOperations = new CompoundTag();
+	private CompoundTag copiedGlOperation;
 	private boolean waitingForServerResponse;
-	
-	public GuiChiseledArmor(EntityPlayer player)
+
+	public GuiChiseledArmor(ContainerPlayerInventory menu, Inventory inventory, Component title)
 	{
-		super(ProxyCommon.createArmorContainer(player));
-		int index = BitToolSettingsHelper.getArmorSetTabIndex();
-		indexArmorSet = setHasArmor(index) ? index : ChiseledArmorSlotsHandler.findNextArmorSetIndex(ChiseledArmorSlotsHandler.COUNT_SETS);
-		xSize = 352;
-		ySize = 230;
-		selectedSubTabIndex = 1;
-		index = BitToolSettingsHelper.getArmorTabIndex();
-		selectedTabIndex = ItemStackHelper.isChiseledArmorStack(getArmorStack(index)) ? index : -1;
-		resetRotationAndScale();
-		playerTranslation = Vec3d.ZERO;
-		playerTranslationInitial = Vec3d.ZERO;
+		super(menu, inventory, title, 352, 230);
+		int configuredSet = BitToolSettingsHelper.getArmorSetTabIndex();
+		indexArmorSet = setHasArmor(configuredSet) ? configuredSet
+				: ChiseledArmorSlotsHandler.findNextArmorSetIndex(ChiseledArmorSlotsHandler.COUNT_SETS);
+		int configuredPiece = Mth.clamp(BitToolSettingsHelper.getArmorTabIndex(), 0, armorPieces.length - 1);
+		selectedTabIndex = ItemStackHelper.isChiseledArmorStack(getArmorStack(configuredPiece))
+				? configuredPiece : -1;
 	}
-	
-	private void resetRotationAndScale()
+
+	public int getGuiLeft()
 	{
-		playerRotation = new Vec3d(30, -45, 0);
-		playerScale = 1F;
+		return leftPos;
 	}
-	
-	public void refreshListsAndSelectEntry(int selectedEntry, boolean isArmorItem, boolean scrollToEnd, int glListRemovalIndex)
-	{
-		GuiListChiseledArmor list = isArmorItem ? getSelectedGuiListArmorItem() : getSelectedGuiListGlOperation();
-		if (glListRemovalIndex >= 0 && glListRemovalIndex < getSelectedGuiListArmorItemGlOperations().size())
-			getSelectedGuiListArmorItemGlOperations().remove(glListRemovalIndex);
-		
-		if (selectedEntry >= 0)
-			list.selectListEntry(selectedEntry);
-		
-		if (isArmorItem && scrollToEnd)
-		{
-			List<GuiListGlOperation> list2 = getSelectedGuiListArmorItemGlOperations();
-			int index = getSelectedGuiListArmorItem().getSelectListEntryIndex();
-			while (index >= list2.size())
-			{
-				list2.add(createGuiListGlOperation(getSelectedGuiListArmorItem().armorPiece));
-			}
-		}
-		refreshLists(true);
-		if (scrollToEnd)
-			list.scrollBy(Integer.MAX_VALUE);
-		
-		waitingForServerResponse = false;
-	}
-	
-	private void refreshLists(boolean onlySelected)
-	{
-		for (int i = 0; i < armorItemLists.length; i++)
-		{
-			ItemStack stack = getArmorStack(i);
-			if (ItemStackHelper.isChiseledArmorStack(stack))
-				armorPieces[i].loadFromNBT(ItemStackHelper.getNBTOrNew(stack));
-			
-			for (int j = 0; j < armorItemLists[0].length; j++)
-			{
-				GuiListArmorItem armorItemList = armorItemLists[i][j];
-				if (armorItemList == null)
-					continue;
-				
-				armorItemList.refreshList();
-				if (onlySelected && i != selectedTabIndex)
-					continue;
-				
-				for (int k = 0; k < armorItemGlLists[i][j].size(); k++)
-				{
-					GuiListGlOperation armorItemGlList = armorItemGlLists[i][j].get(k);
-					if (armorItemGlList instanceof GuiListGlOperationItem)
-						((GuiListGlOperationItem) armorItemGlList).refreshList(k);
-					else
-						armorItemGlList.refreshList();
-				}
-			}
-			if (armorPieces[i] != null && (!onlySelected || i == selectedTabIndex))
-			{
-				globalPreGlLists[i].refreshList();
-				globalPostGlLists[i].refreshList();
-			}
-		}
-	}
-	
+
 	@Override
-	public void initGui()
+	protected void init()
 	{
-		super.initGui();
-		int left = guiLeft + 223;
-		int top = guiTop + 130;
-		boxPlayer = new AxisAlignedBB(left, top, -1, left + 85, top + 92, 1);
-		left = guiLeft + 91;
-		top = guiTop + 36;
-		boxGlOperation = new AxisAlignedBB(left, top, -1, left + 212, top + 88, 1);
-		left = guiLeft + 37;
-		top = guiTop + 24;
-		boxArmorItem = new AxisAlignedBB(left, top, -1, left + 41, top + 100, 1);
-		left = guiLeft + 39;
-		top = guiTop + 9;
-		boxTitleItems = new AxisAlignedBB(left, top, -1, left + 33, top + 14, 1);
-		left = guiLeft + 92;
-		boxTitleGlOperations = new AxisAlignedBB(left, top, -1, left + 77, top + 14, 1);
-		left = guiLeft + 126;
-		top = guiTop + 24;
-		for (int i = 0; i < boxesData.length; i++)
-		{
-			int left2 = left + i * 45;
-			int width = 10;
-			if (i == 3)
-			{
-				left2 -= 8;
-				width++;
-			}
-			boxesData[i] = new AxisAlignedBB(left2, top, -1, left2 + width, top + 11, 1);
-		}
-		glOperationHoverKeysHelpText = "\n\nKey presses manipulate GL operations as follows:\n" + getPointMain("Control + C") + " copy\n" +
-				getPointMain("Control + V") + " paste\n" + getPointMain("Delete") + " delete\n" + getPointMain("Up Arrow") + " move up\n" +
-				getPointMain("Down Arrow") + " move down";
-		glOperationHoverHelpText = "Operations, like this, cause the items of armor piece's moving parts to either rotate (by the given angle), " +
-				"translate, or scale in the given axes." + glOperationHoverKeysHelpText;
-		buttonGlItems = createButtonGl(100, 209, 11, "Items", "Performed for the selected item",
-				"Each rendered item for each moving part of an armor piece can have a list of GL operations applied to it.\n\nIf this button is selected, " +
-				"and if the selected moving part of the selected armor piece (indicated by the tabs on the left of the GUI) have any items to render, " +
-				"then the area below will display the list of operations for the selected item in the area to the left.");
-		buttonGlItems.setTextOffsetX(1);
-		buttonGlItems.selected = true;
-		buttonGlPre = createButtonGlobalGl(100, 239, 11, "Before");
-		buttonGlPost = createButtonGlobalGl(100, 278, 11, "After");
-		int x = 311;
-		String prefix = "The player model will ";
-		buttonFullIlluminationOff = createButtonToggled(x, 140, TEXTURE_ILLUMINATION_OFF, "Standard illumination",
-				prefix + "render with its faces darkened based on rotation, as it does in-world.");
-		buttonFullIlluminationOn = createButtonToggled(x, 154, TEXTURE_ILLUMINATION_ON, "Full illumination",
-				prefix + "render without darkening any of its faces.");
-		String suffix1 = " can be interacted with as follows:\n" + getPointMain("1") + " Translated by right-clicking and dragging.\n" +
-				getPointMain("2") + " Scaled by:\n" + getPointSub("a") + " Scrolling the mouse wheel.\n" + getPointSub("b") +
-				" Right-clicking and dragging while holding shift.";
-		String suffix2 = "\n\nAlter the player model's orientation by pressing the following keys:\n" + getPointMain("C") +
-				" centers it\n" + getPointMain("R") + " resets its translation/rotation/scale";
-		buttonPlayerFollowCursor = createButtonToggled(x, 186, TEXTURE_PLAYER_FOLLOW_CURSOR, "Look at cursor",
-				prefix + "bend and twist to look at the cursor. In this mode, the model cannot be rotated, but" + suffix1 + suffix2);
-		buttonPlayerRotate = createButtonToggled(x, 200, TEXTURE_PLAYER_ROTATE, "Left-click & drag to rotate", prefix + "only look forward. " +
-				"In this mode, the model" + suffix1 + "\n" + getPointMain("3") + " Rotated by left-clicking and dragging." + suffix2);
-		prefix = "The x/y/z data of translation operations will display in";
-		buttonScalePixel = createButtonToggled(x, 67, TEXTURE_SCALE_PIXEL, "Translation data in pixels",
-				prefix + " 1/16 meters, i.e. pixels.\n\n" + getPointExample() + " 2 = 2/16 of a meter");
-		buttonScaleMeter = createButtonToggled(x, 81, TEXTURE_SCALE_METER, "Translation data in meters",
-				prefix + " meters.\n\n" + getPointExample() + " 2 = 2 meters");
-		int y = 127;
-		String text = " the item list of the selected moving part of the selected armor piece.";
-		buttonItemAdd = createButtonListInteraction(46, y, TEXTURE_ADD, "",
-				"Adds an empty slot to" + text + "\n\nIf the scale of the " +
-				"armor piece is not 1:1, a GL scale operation will be added to its GL operations list automatically.");
-		buttonItemDelete = createButtonListInteraction(60, y, TEXTURE_DELETE, "Remove item",
-				"Removes the selected slot from" + text);
-		buttonGlAdd = createButtonListInteraction(107, y, TEXTURE_ADD, "",
-				"Opens a selection screen, where the chosen GL operation is added to the list above, under the selected operation.");
-		buttonGlDelete = createButtonListInteraction(121, y, TEXTURE_DELETE, "",
-				"Removes the selected GL operation from the list above.");
-		text = "Moves the selected GL operation @ in the list above. This is important, as changing the order of operations can have a significant effect." +
-				"\n\n" + getPointExample() + " translating in the x or z axis can result in a translation is any absolute " +
-				"direction, if performed after rotating in the y axis.";
-		buttonGlMoveUp = createButtonListInteraction(144, y, TEXTURE_MOVE_UP, "Move GL operation up",
-				text.replace("@", "up"));
-		buttonGlMoveDown = createButtonListInteraction(158, y, TEXTURE_MOVE_DOWN, "Move GL operation down",
-				text.replace("@", "down"));
-		buttonGlMoveUp.setRightOffsetX(0.5F, false);
-		buttonGlMoveDown.setRightOffsetX(0.5F, true);
-		y = 50;
-		buttonAddRotation = createButtonAddGlOperation(109, y, TEXTURE_ROTATION, 0);
-		buttonAddTranslation = createButtonAddGlOperation(170, y, TEXTURE_TRANSLATION, 1);
-		buttonAddScale = createButtonAddGlOperation(231, y, TEXTURE_SCALE, 2);
-		buttonHelp = new GuiButtonHelp(100, buttonList, guiLeft + xSize - 41, guiTop + 5, "Show more explanatory hover text", "Exit help mode");
-		buttonScale = new GuiButtonSelect(100, guiLeft + 188, guiTop + 127, 17, 12, "", "Armor piece scale", -5111553, -5111553);
-		buttonScale.setTextOffsetX(1);
-		buttonScale.setHoverHelpText("This is the scale of the selected armor piece. Just as all newly imported blocks are scaled by this amount " +
-				"when collecting them in-world, all newly added slots to any of the selected armor pieces' moving parts are likewise scaled by this amount.");
-		buttonList.add(buttonGlItems);
-		buttonList.add(buttonGlPre);
-		buttonList.add(buttonGlPost);
-		buttonList.add(buttonFullIlluminationOff);
-		buttonList.add(buttonFullIlluminationOn);
-		buttonList.add(buttonPlayerFollowCursor);
-		buttonList.add(buttonPlayerRotate);
-		buttonList.add(buttonScalePixel);
-		buttonList.add(buttonScaleMeter);
-		buttonList.add(buttonItemAdd);
-		buttonList.add(buttonItemDelete);
-		buttonList.add(buttonGlAdd);
-		buttonList.add(buttonGlDelete);
-		buttonList.add(buttonGlMoveUp);
-		buttonList.add(buttonGlMoveDown);
-		buttonList.add(buttonAddRotation);
-		buttonList.add(buttonAddTranslation);
-		buttonList.add(buttonAddScale);
-		buttonList.add(buttonHelp);
-		buttonList.add(buttonScale);
-		emptyGlList = createGuiListGlOperation(null, GlOperationListType.ARMOR_ITEM);
-		for (int i = 0; i < armorPieces.length; i++)
-		{
-			ItemStack stack = getArmorStack(i);
-			if (ItemStackHelper.isChiseledArmorStack(stack))
-				armorPieces[i] = new DataChiseledArmorPiece(ItemStackHelper.getNBTOrNew(stack), ArmorType.values()[i]);
-			
-			ArmorType armorType = ArmorType.values()[i];
-			ItemChiseledArmor armorItem =  stack.getItem() instanceof ItemChiseledArmor ? (ItemChiseledArmor) stack.getItem() : getArmorItem(armorType);
-			GuiButtonTab tab = new GuiButtonTab(i * 4, guiLeft, guiTop + 23 + i * 25, 24, 25,
-					armorType.getName(), true, new ItemStack(armorItem), 19, 230, 0, 512, TEXTURE_GUI);
-			tab.setHoverHelpText("Armor Piece: " + armorType.getName() + "\n\nEach of these 4 tabs represents a worn chiseled armor piece. " +
-					"If a tab is disabled, the corresponding armor slot is either empty or contains a different kind of armor.");
-			DataChiseledArmorPiece armorPiece = armorPieces[i];
-			tab.enabled = armorPiece != null;
-			if (selectedTabIndex < 0 && tab.enabled)
-				selectedTabIndex = i;
-			
-			if (i == selectedTabIndex)
-				tab.selected = true;
-			
-			tabButtons[i][0] = tab;
-			buttonList.add(tab);
-			if (armorPiece == null)
-				continue;
-			
-			ArmorMovingPart[] movingParts = armorItem.MOVING_PARTS;
-			for (int j = 0; j < movingParts.length; j++)
-			{
-				GuiButtonTab tabSub = new GuiButtonTab(i * 4 + j + 1, guiLeft, guiTop + 147 + j * 25, 24, 25,
-						movingParts[j].getName(), true, 19, 230, 0, 512, TEXTURE_GUI, movingParts[j].getIconModels(armorItem.getArmorMaterial()));
-				tabSub.setHoverHelpText("Moving Part: " + movingParts[j].getName() + "\n\nEach of these tabs represents a moving part of the armor piece " +
-						"specified by the selected armor piece tab.");
-				if (j + 1 == selectedSubTabIndex)
-					tabSub.selected = true;
-				
-				tabButtons[i][j + 1] = tabSub;
-				buttonList.add(tabSub);
-				for (int k = 0; k < 2; k++)
-				{
-					ModelMovingPart part = movingParts[j].getModelMovingPart();
-					String name, textOverlay;
-					int offsetX;
-					if (k == 0)
-					{
-						name = part.getName();
-						textOverlay = "";
-						offsetX = 0;
-					}
-					else
-					{
-						name = part.getOverlayName();
-						textOverlay = " Overlay";
-						offsetX = 14;
-					}
-					GuiButtonTextured checkBox = GuiButtonTextured.createCheckBox(1200 + j + concealmentCheckBoxes[0].length * k, guiLeft + 29 + offsetX, guiTop + 153 + j * 25, 12, 12,
-							"Hide player model " + name);
-					checkBox.setHoverHelpText("Model Moving Part" + textOverlay + ": " + name +
-							"\n\nPrevents the player model's corresponding moving part" + textOverlay.toLowerCase() + " from rendering when the armor piece is worn in a vanity slot.");
-					buttonList.add(concealmentCheckBoxes[i][j][k] = checkBox);
-				}
-			}
-			globalPreGlLists[i] = createGuiListGlOperation(armorPiece, GlOperationListType.GLOBAL_PRE);
-			globalPostGlLists[i] = createGuiListGlOperation(armorPiece, GlOperationListType.GLOBAL_POST);
-			for (int j = 0; j < armorItemLists[0].length; j++)
-			{
-				if (tabButtons[i][j + 1] == null)
-					continue;
-				
-				armorItemLists[i][j] = new GuiListArmorItem(this, height, guiTop + 24, guiTop + 124, 20, 38, 49, armorPiece, j);
-				List<GuiListGlOperation> armorItemGlList = new ArrayList<GuiListGlOperation>();
-				List<ArmorItem> armorItems = armorPiece.getArmorItemsForPart(j);
-				for (int k = 0; k < armorItems.size(); k ++)
-					armorItemGlList.add(createGuiListGlOperation(armorPiece, GlOperationListType.ARMOR_ITEM, j, k));
-				
-				armorItemGlLists[i][j] = armorItemGlList;
-			}
-		}
-		for (int i = 0; i < ChiseledArmorSlotsHandler.COUNT_SETS + 1; i++)
-		{
-			String hoverText = i == 0 ? "Main Armor Set" : "Vanity Armor Set " + i;
-			GuiButtonTab tab = new GuiButtonTab(1100 + i, guiLeft + xSize - 24, guiTop + 23 + i * 25, 24, 25,
-					hoverText, false, ItemStack.EMPTY, 183, 230, 3, 512, TEXTURE_GUI);
-			tab.enabled = setHasArmor(i);
-			tab.selected = i == indexArmorSet;
-			if (i == 0)
-			{
-				tab.displayString = "M";
-				tab.setHoverHelpText(hoverText, " ", "The players standard set of armor.");
-			}
-			else
-			{
-				tab.displayString = "V" + i;
-				tab.setHoverHelpText(hoverText, " ", "Armor worn in a vanity slot, which will render " +
-				TextFormatting.BLUE + (i < 2 ? "in place of" : "in addition to") + TextFormatting.WHITE + " the main armor.");
-			}
-			tabButtonsArmorSet[i] = tab;
-			buttonList.add(tab);
-		}
+		boolean helpMode = buttonHelp != null && buttonHelp.selected;
+		super.init();
+		clearGuiState();
+		initializeBoxes();
+		initializeHelpText();
+		initButtons();
+		initTabs();
 		updateButtons();
 		refreshLists(false);
+		if (helpMode)
+			buttonHelp.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
 	}
-	
-	private boolean setHasArmor(int indexSet)
+
+	private void clearGuiState()
 	{
-		for (ArmorType armorType : ArmorType.values())
+		customButtons.clear();
+		Arrays.fill(armorPieces, null);
+		Arrays.fill(globalPreGlLists, null);
+		Arrays.fill(globalPostGlLists, null);
+		Arrays.fill(tabButtonsArmorSet, null);
+		for (int index = 0; index < armorItemLists.length; index++)
 		{
-			if (ItemStackHelper.isChiseledArmorStack(ItemStackHelper.getChiseledArmorStack(ClientHelper.getPlayer(), armorType, indexSet)))
-				return true;
+			Arrays.fill(armorItemLists[index], null);
+			Arrays.fill(armorItemGlLists[index], null);
+			Arrays.fill(tabButtons[index], null);
+			for (GuiButtonTextured[] checkBoxes : concealmentCheckBoxes[index])
+				Arrays.fill(checkBoxes, null);
 		}
-		return false;
 	}
-	
+
+	private void initializeBoxes()
+	{
+		boxPlayer = new AABB(leftPos + 223, topPos + 130, -1, leftPos + 308, topPos + 222, 1);
+		boxGlOperation = new AABB(leftPos + 91, topPos + 36, -1, leftPos + 303, topPos + 124, 1);
+		boxArmorItem = new AABB(leftPos + 37, topPos + 24, -1, leftPos + 78, topPos + 124, 1);
+		boxTitleItems = new AABB(leftPos + 39, topPos + 9, -1, leftPos + 72, topPos + 23, 1);
+		boxTitleGlOperations = new AABB(leftPos + 92, topPos + 9, -1, leftPos + 169, topPos + 23, 1);
+		for (int index = 0; index < boxesData.length; index++)
+		{
+			int left = leftPos + 126 + index * 45 - (index == 3 ? 8 : 0);
+			boxesData[index] = new AABB(left, topPos + 24, -1, left + (index == 3 ? 11 : 10),
+					topPos + 35, 1);
+		}
+	}
+
+	private void initializeHelpText()
+	{
+		glOperationHoverKeysHelpText = "\n\nKey presses manipulate GL operations as follows:\n"
+				+ getPointMain("Control + C") + " copy\n" + getPointMain("Control + V") + " paste\n"
+				+ getPointMain("Delete") + " delete\n" + getPointMain("Up Arrow") + " move up\n"
+				+ getPointMain("Down Arrow") + " move down";
+		glOperationHoverHelpText =
+				"Operations cause the items of armor piece moving parts to rotate, translate, or scale."
+						+ glOperationHoverKeysHelpText;
+	}
+
+	private void initButtons()
+	{
+		buttonGlItems = addActionButton(createButtonGl(100, 209, 11, "Items",
+				"Performed for the selected item",
+				"Each rendered item for each moving part can have a list of GL operations. "
+						+ "This selection displays the operations for the selected item."));
+		buttonGlItems.setTextOffsetX(1);
+		buttonGlItems.selected = true;
+		buttonGlPre = addActionButton(createButtonGlobalGl(100, 239, 11, "Before"));
+		buttonGlPost = addActionButton(createButtonGlobalGl(100, 278, 11, "After"));
+
+		int x = 311;
+		String prefix = "The player model will ";
+		buttonFullIlluminationOff = addActionButton(createButtonToggled(x, 140,
+				TEXTURE_ILLUMINATION_OFF, "Standard illumination",
+				prefix + "render with its faces darkened based on rotation, as it does in-world."));
+		buttonFullIlluminationOn = addActionButton(createButtonToggled(x, 154,
+				TEXTURE_ILLUMINATION_ON, "Full illumination",
+				prefix + "render without darkening any of its faces."));
+		String suffix1 = " can be translated by right-dragging and scaled with the wheel or "
+				+ "shift/control + left-drag.";
+		String suffix2 = "\n\nPress C to center it and R to reset translation, rotation, and scale.";
+		buttonPlayerFollowCursor = addActionButton(createButtonToggled(x, 186,
+				TEXTURE_PLAYER_FOLLOW_CURSOR, "Look at cursor",
+				prefix + "bend and twist to look at the cursor. The model" + suffix1 + suffix2));
+		buttonPlayerRotate = addActionButton(createButtonToggled(x, 200,
+				TEXTURE_PLAYER_ROTATE, "Left-click & drag to rotate",
+				prefix + "look forward. The model" + suffix1
+						+ " It can also be rotated by left-dragging." + suffix2));
+		prefix = "The x/y/z data of translation operations will display in";
+		buttonScalePixel = addActionButton(createButtonToggled(x, 67, TEXTURE_SCALE_PIXEL,
+				"Translation data in pixels",
+				prefix + " 1/16 meters, i.e. pixels.\n\n" + getPointExample() + " 2 = 2/16 meter"));
+		buttonScaleMeter = addActionButton(createButtonToggled(x, 81, TEXTURE_SCALE_METER,
+				"Translation data in meters",
+				prefix + " meters.\n\n" + getPointExample() + " 2 = 2 meters"));
+
+		int y = 127;
+		String itemListText = " the item list of the selected moving part of the selected armor piece.";
+		buttonItemAdd = addActionButton(createButtonListInteraction(46, y, TEXTURE_ADD, "",
+				"Adds an empty slot to" + itemListText
+						+ " A non-1:1 armor scale adds a matching scale operation automatically."));
+		buttonItemDelete = addActionButton(createButtonListInteraction(60, y, TEXTURE_DELETE,
+				"Remove item", "Removes the selected slot from" + itemListText));
+		buttonGlAdd = addActionButton(createButtonListInteraction(107, y, TEXTURE_ADD, "",
+				"Opens a selection where the chosen operation is inserted below the selected operation."));
+		buttonGlDelete = addActionButton(createButtonListInteraction(121, y, TEXTURE_DELETE, "",
+				"Removes the selected GL operation."));
+		String moveText = "Moves the selected operation @. Operation order changes the final transform.";
+		buttonGlMoveUp = addActionButton(createButtonListInteraction(144, y, TEXTURE_MOVE_UP,
+				"Move GL operation up", moveText.replace("@", "up")));
+		buttonGlMoveDown = addActionButton(createButtonListInteraction(158, y, TEXTURE_MOVE_DOWN,
+				"Move GL operation down", moveText.replace("@", "down")));
+		buttonGlMoveUp.setRightOffsetX(0.5F, false);
+		buttonGlMoveDown.setRightOffsetX(0.5F, true);
+
+		buttonAddRotation = addActionButton(createButtonAddGlOperation(109, 50, TEXTURE_ROTATION, 0));
+		buttonAddTranslation = addActionButton(createButtonAddGlOperation(170, 50, TEXTURE_TRANSLATION, 1));
+		buttonAddScale = addActionButton(createButtonAddGlOperation(231, 50, TEXTURE_SCALE, 2));
+		buttonHelp = addCustomButton(new GuiButtonHelp(100, customButtons,
+				leftPos + imageWidth - 41, topPos + 5,
+				"Show more explanatory hover text", "Exit help mode"));
+		buttonScale = addActionButton(new GuiButtonSelect(100, leftPos + 188, topPos + 127,
+				17, 12, "", "Armor piece scale", 0xFFB200FF, 0xFFB200FF));
+		buttonScale.setTextOffsetX(1);
+		buttonScale.setHoverHelpText("The selected armor piece scale is used for newly collected blocks "
+				+ "and newly added item slots.");
+		emptyGlList = createGuiListGlOperation(null, GlOperationListType.ARMOR_ITEM);
+	}
+
+	private void initTabs()
+	{
+		for (int armorIndex = 0; armorIndex < armorPieces.length; armorIndex++)
+		{
+			ItemStack stack = getArmorStack(armorIndex);
+			if (ItemStackHelper.isChiseledArmorStack(stack))
+				armorPieces[armorIndex] = new DataChiseledArmorPiece(
+						ItemStackHelper.getNBTOrNew(stack), ArmorType.values()[armorIndex]);
+
+			ArmorType armorType = ArmorType.values()[armorIndex];
+			ItemChiseledArmor armorItem = stack.getItem() instanceof ItemChiseledArmor item
+					? item : getArmorItem(armorType);
+			GuiButtonTab armorTab = addActionButton(new GuiButtonTab(armorIndex * 4,
+					leftPos, topPos + 23 + armorIndex * 25, 24, 25,
+					armorType.getName(), true, new ItemStack(armorItem),
+					19, 230, 0, 512, TEXTURE_GUI));
+			armorTab.setHoverHelpText("Armor Piece: " + armorType.getName()
+					+ "\n\nEach tab represents a worn chiseled armor piece. Disabled tabs do not contain one.");
+			armorTab.active = armorPieces[armorIndex] != null;
+			if (selectedTabIndex < 0 && armorTab.active)
+				selectedTabIndex = armorIndex;
+			armorTab.selected = armorIndex == selectedTabIndex;
+			tabButtons[armorIndex][0] = armorTab;
+			if (!armorTab.active)
+				continue;
+
+			ArmorMovingPart[] movingParts = armorItem.MOVING_PARTS;
+			for (int partIndex = 0; partIndex < movingParts.length; partIndex++)
+			{
+				ArmorMovingPart movingPart = movingParts[partIndex];
+				GuiButtonTab partTab = addActionButton(new GuiButtonTab(
+						armorIndex * 4 + partIndex + 1, leftPos,
+						topPos + 147 + partIndex * 25, 24, 25,
+						movingPart.getName(), true, 19, 230, 0, 512, TEXTURE_GUI));
+				partTab.setMessage(Component.literal(abbreviation(movingPart.getName())));
+				partTab.setHoverHelpText("Moving Part: " + movingPart.getName()
+						+ "\n\nThis tab selects a moving part of the selected armor piece.");
+				partTab.selected = partIndex + 1 == selectedSubTabIndex;
+				tabButtons[armorIndex][partIndex + 1] = partTab;
+
+				ModelMovingPart modelPart = movingPart.getModelMovingPart();
+				for (int overlayIndex = 0; overlayIndex < 2; overlayIndex++)
+				{
+					boolean overlay = overlayIndex == 1;
+					String name = overlay ? modelPart.getOverlayName() : modelPart.getName();
+					GuiButtonTextured checkBox = GuiButtonTextured.createCheckBox(
+							1200 + partIndex + concealmentCheckBoxes[0].length * overlayIndex,
+							leftPos + 29 + (overlay ? 14 : 0),
+							topPos + 153 + partIndex * 25, 12, 12,
+							"Hide player model " + name);
+					checkBox.setHoverHelpText("Model Moving Part" + (overlay ? " Overlay" : "")
+							+ ": " + name + "\n\nPrevents this player-model part from rendering "
+							+ "when the armor is worn in a vanity slot.");
+					concealmentCheckBoxes[armorIndex][partIndex][overlayIndex] =
+							addActionButton(checkBox);
+				}
+			}
+
+			DataChiseledArmorPiece piece = armorPieces[armorIndex];
+			globalPreGlLists[armorIndex] =
+					createGuiListGlOperation(piece, GlOperationListType.GLOBAL_PRE);
+			globalPostGlLists[armorIndex] =
+					createGuiListGlOperation(piece, GlOperationListType.GLOBAL_POST);
+			for (int partIndex = 0; partIndex < armorItemLists[armorIndex].length; partIndex++)
+			{
+				if (tabButtons[armorIndex][partIndex + 1] == null)
+					continue;
+				armorItemLists[armorIndex][partIndex] = new GuiListArmorItem(this, height,
+						topPos + 24, topPos + 124, 20, 38, 49, piece, partIndex);
+				List<GuiListGlOperation<?>> operationLists = new ArrayList<>();
+				for (int itemIndex = 0; itemIndex < piece.getArmorItemsForPart(partIndex).size(); itemIndex++)
+					operationLists.add(createGuiListGlOperation(piece, GlOperationListType.ARMOR_ITEM,
+							partIndex, itemIndex));
+				armorItemGlLists[armorIndex][partIndex] = operationLists;
+			}
+		}
+
+		for (int setIndex = 0; setIndex < ChiseledArmorSlotsHandler.COUNT_SETS + 1; setIndex++)
+		{
+			String hoverText = setIndex == 0 ? "Main Armor Set" : "Vanity Armor Set " + setIndex;
+			GuiButtonTab tab = addActionButton(new GuiButtonTab(1100 + setIndex,
+					leftPos + imageWidth - 24, topPos + 23 + setIndex * 25,
+					24, 25, hoverText, false, ItemStack.EMPTY,
+					183, 230, 3, 512, TEXTURE_GUI));
+			tab.active = setHasArmor(setIndex);
+			tab.selected = setIndex == indexArmorSet;
+			tab.setMessage(Component.literal(setIndex == 0 ? "M" : "V" + setIndex));
+			tab.setHoverHelpText(hoverText, " ",
+					setIndex == 0 ? "The player's standard armor set."
+							: "Vanity armor renders "
+									+ (setIndex < 2 ? "in place of" : "in addition to")
+									+ " the main armor.");
+			tabButtonsArmorSet[setIndex] = tab;
+		}
+	}
+
+	private static String abbreviation(String name)
+	{
+		StringBuilder result = new StringBuilder(2);
+		for (String word : name.split(" "))
+			if (!word.isEmpty() && result.length() < 2)
+				result.append(word.charAt(0));
+		return result.toString();
+	}
+
+	private <T extends GuiButtonBase> T addActionButton(T button)
+	{
+		button.setPressAction(this::handleButton);
+		return addCustomButton(button);
+	}
+
+	private <T extends GuiButtonBase> T addCustomButton(T button)
+	{
+		customButtons.add(button);
+		return addRenderableWidget(button);
+	}
+
+	private boolean setHasArmor(int setIndex)
+	{
+		return ChiseledArmorSlotsHandler.setHasArmor(setIndex);
+	}
+
 	private ItemChiseledArmor getArmorItem(ArmorType armorType)
 	{
-		switch (armorType)
+		return switch (armorType)
 		{
-			case HELMET:		return (ItemChiseledArmor) ItemsExtraBitManipulation.chiseledHelmetDiamond;
-			case CHESTPLATE:	return (ItemChiseledArmor) ItemsExtraBitManipulation.chiseledChestplateDiamond;
-			case LEGGINGS:		return (ItemChiseledArmor) ItemsExtraBitManipulation.chiseledLeggingsDiamond;
-			case BOOTS:			return (ItemChiseledArmor) ItemsExtraBitManipulation.chiseledBootsDiamond;
-			default:			return null;
-		}
+			case HELMET -> (ItemChiseledArmor) ItemsExtraBitManipulation.chiseledHelmetDiamond;
+			case CHESTPLATE -> (ItemChiseledArmor) ItemsExtraBitManipulation.chiseledChestplateDiamond;
+			case LEGGINGS -> (ItemChiseledArmor) ItemsExtraBitManipulation.chiseledLeggingsDiamond;
+			case BOOTS -> (ItemChiseledArmor) ItemsExtraBitManipulation.chiseledBootsDiamond;
+		};
 	}
-	
+
 	public static String getPointMain(String point)
 	{
-		return TextFormatting.AQUA + point + TextFormatting.RESET;
+		return ChatFormatting.AQUA + point + ChatFormatting.RESET;
 	}
-	
+
 	public static String getPointSub(String point)
 	{
-		return "    " + TextFormatting.GREEN + point + TextFormatting.RESET;
+		return "    " + ChatFormatting.GREEN + point + ChatFormatting.RESET;
 	}
-	
+
 	public static String getPointExample()
 	{
-		return TextFormatting.YELLOW + "Ex:" + TextFormatting.RESET;
+		return ChatFormatting.YELLOW + "Ex:" + ChatFormatting.RESET;
 	}
-	
+
 	public static String underlineText(String text)
 	{
-		return TextFormatting.UNDERLINE + text + TextFormatting.RESET;
+		return ChatFormatting.UNDERLINE + text + ChatFormatting.RESET;
 	}
-	
+
 	private ArmorType getArmorSlot(int index)
 	{
 		return ArmorType.values()[index];
 	}
-	
+
 	private ItemStack getArmorStack(int index)
 	{
-		return ItemStackHelper.getChiseledArmorStack(ClientHelper.getPlayer(), getArmorSlot(index), indexArmorSet);
+		return ItemStackHelper.getChiseledArmorStack(minecraft.player, getArmorSlot(index), indexArmorSet);
 	}
-	
-	private GuiListGlOperation createGuiListGlOperation(DataChiseledArmorPiece armorPiece)
+
+	private GuiListGlOperation<?> createGuiListGlOperation(@Nullable DataChiseledArmorPiece armorPiece)
 	{
-		return createGuiListGlOperation(armorPiece, buttonGlItems.selected ? GlOperationListType.ARMOR_ITEM
-				: (buttonGlPre.selected ? GlOperationListType.GLOBAL_PRE : GlOperationListType.GLOBAL_POST),
+		return createGuiListGlOperation(armorPiece,
+				buttonGlItems.selected ? GlOperationListType.ARMOR_ITEM
+						: buttonGlPre.selected ? GlOperationListType.GLOBAL_PRE
+								: GlOperationListType.GLOBAL_POST,
 				selectedSubTabIndex - 1, getSelectedGuiListArmorItem().getSelectListEntryIndex());
 	}
-	
-	private GuiListGlOperation createGuiListGlOperation(@Nullable DataChiseledArmorPiece armorPiece, GlOperationListType type)
+
+	private GuiListGlOperation<?> createGuiListGlOperation(
+			@Nullable DataChiseledArmorPiece armorPiece, GlOperationListType type)
 	{
 		return createGuiListGlOperation(armorPiece, type, 0, 0);
 	}
-	
-	private GuiListGlOperation createGuiListGlOperation(@Nullable DataChiseledArmorPiece armorPiece,
+
+	private GuiListGlOperation<?> createGuiListGlOperation(@Nullable DataChiseledArmorPiece armorPiece,
 			GlOperationListType type, int partIndex, int armorItemIndex)
 	{
-		return type == GlOperationListType.ARMOR_ITEM ? new GuiListGlOperationItem(this, height,
-				guiTop + 24, guiTop + 124, 16, 91, 220, armorPiece, partIndex, armorItemIndex)
-			: new GuiListGlOperationGlobal(this, height, guiTop + 24, guiTop + 124, 16, 91, 220, armorPiece, type == GlOperationListType.GLOBAL_PRE);
+		return type == GlOperationListType.ARMOR_ITEM
+				? new GuiListGlOperationItem(this, height, topPos + 24, topPos + 124,
+						16, 91, 220, armorPiece, partIndex, armorItemIndex)
+				: new GuiListGlOperationGlobal(this, height, topPos + 24, topPos + 124,
+						16, 91, 220, armorPiece, type == GlOperationListType.GLOBAL_PRE);
 	}
-	
-	private GuiButtonSelectTextured createButtonAddGlOperation(int offsetX, int offsetY, ResourceLocation texture, int titleIndex)
+
+	private GuiButtonSelectTextured createButtonAddGlOperation(
+			int offsetX, int offsetY, Identifier texture, int titleIndex)
 	{
 		GuiButtonSelectTextured button = createButtonToggled(offsetX, offsetY, 52, 48,
-				GL_OPERATION_TITLES[titleIndex], glOperationHoverHelpText, -38400, -38400, texture);
+				GL_OPERATION_TITLES[titleIndex], glOperationHoverHelpText,
+				0xFFFF6A00, 0xFFFF6A00, texture);
 		button.visible = false;
 		return button;
 	}
-	
-	private GuiButtonSelectTextured createButtonListInteraction(int offsetX, int offsetY, ResourceLocation texture, String hoverText, String hoverHelpText)
+
+	private GuiButtonSelectTextured createButtonListInteraction(int offsetX, int offsetY,
+			Identifier texture, String hoverText, String hoverHelpText)
 	{
-		return createButtonToggled(offsetX, offsetY, 12, 12, hoverText, hoverHelpText, -16739073, -16739073, texture);
+		return createButtonToggled(offsetX, offsetY, 12, 12, hoverText, hoverHelpText,
+				0xFF0094FF, 0xFF0094FF, texture);
 	}
-	
-	private GuiButtonSelectTextured createButtonToggled(int offsetX, int offsetY, ResourceLocation texture, String hoverText, String hoverHelpText)
+
+	private GuiButtonSelectTextured createButtonToggled(int offsetX, int offsetY,
+			Identifier texture, String hoverText, String hoverHelpText)
 	{
-		return createButtonToggled(offsetX, offsetY, 12, 12, hoverText, hoverText + "\n\n" + hoverHelpText, -16726016, -8882056, texture);
+		return createButtonToggled(offsetX, offsetY, 12, 12, hoverText,
+				hoverText + "\n\n" + hoverHelpText, 0xFF00C800, 0xFF787878, texture);
 	}
-	
-	private GuiButtonSelectTextured createButtonToggled(int offsetX, int offsetY, int width, int height,
-			String hoverText, String hoverHelpText, int colorSelected, int colorDeselected, ResourceLocation texture)
+
+	private GuiButtonSelectTextured createButtonToggled(int offsetX, int offsetY, int width,
+			int height, String hoverText, String hoverHelpText, int colorSelected,
+			int colorDeselected, Identifier texture)
 	{
-		GuiButtonSelectTextured button = new GuiButtonSelectTextured(100, guiLeft + offsetX,
-				guiTop + offsetY, width, height, "", hoverText, colorSelected, colorDeselected, texture);
+		GuiButtonSelectTextured button = new GuiButtonSelectTextured(100,
+				leftPos + offsetX, topPos + offsetY, width, height, "", hoverText,
+				colorSelected, colorDeselected, texture);
 		button.setHoverHelpText(hoverHelpText);
 		return button;
 	}
-	
+
 	private GuiButtonSelect createButtonGlobalGl(int id, int offsetX, int offsetY, String text)
 	{
-		return createButtonGl(id, offsetX, offsetY, text, "Performed @ each item's GL operations".replace("@", text.toLowerCase()),
-				"Before and after a given item's list of GL operations are performed, a global list of operations are performed. For each moving part " +
-				"of an armor piece, rendering occurs as follows:\n" + getPointMain("1") + " Perform global pre-operations.\n" + getPointMain("2") + 
-				" For each item:\n" + getPointSub("a") + " Perform the item's operations.\n" + getPointSub("b") + " Perform global post-operations.\n" +
-				getPointSub("c") + " Render the item.\n\nIf this button is selected, the list of global " +
-				text.replace("Before", "pre").replace("After", "post") + "-operations will be displayed in the area below.");
+		return createButtonGl(id, offsetX, offsetY, text,
+				"Performed " + text.toLowerCase() + " each item's GL operations",
+				"Rendering order:\n" + getPointMain("1") + " global pre-operations\n"
+						+ getPointMain("2") + " each item's operations\n"
+						+ getPointMain("3") + " global post-operations\n"
+						+ getPointMain("4") + " render the item");
 	}
-	
-	private GuiButtonSelect createButtonGl(int id, int offsetX, int offsetY, String text, String hoverText, String hoverHelpText)
+
+	private GuiButtonSelect createButtonGl(int id, int offsetX, int offsetY, String text,
+			String hoverText, String hoverHelpText)
 	{
-		GuiButtonSelect button = new GuiButtonSelect(id, guiLeft + offsetX, guiTop + offsetY, fontRenderer.getStringWidth(text) + 3,
-				12, text, hoverText, -16726016, 0);
+		GuiButtonSelect button = new GuiButtonSelect(id, leftPos + offsetX, topPos + offsetY,
+				font.width(text) + 3, 12, text, hoverText, 0xFF00C800, 0);
 		button.setHoverHelpText(hoverHelpText);
 		return button;
 	}
-	
+
 	private GuiListArmorItem getSelectedGuiListArmorItem()
 	{
 		return armorItemLists[selectedTabIndex][selectedSubTabIndex - 1];
 	}
-	
-	private GuiListGlOperation getSelectedGuiListGlOperation()
+
+	private GuiListGlOperation<?> getSelectedGuiListGlOperation()
 	{
 		if (!buttonGlItems.selected)
-			return buttonGlPre.selected ? globalPreGlLists[selectedTabIndex] : globalPostGlLists[selectedTabIndex];
-		
-		List<GuiListGlOperation> list = getSelectedGuiListArmorItemGlOperations();
-		int index = getSelectedGuiListArmorItem().getSelectListEntryIndex();
-		return index < list.size() ? list.get(index) : emptyGlList;
+			return buttonGlPre.selected ? globalPreGlLists[selectedTabIndex]
+					: globalPostGlLists[selectedTabIndex];
+		List<GuiListGlOperation<?>> lists = getSelectedGuiListArmorItemGlOperations();
+		int itemIndex = getSelectedGuiListArmorItem().getSelectListEntryIndex();
+		return itemIndex >= 0 && itemIndex < lists.size() ? lists.get(itemIndex) : emptyGlList;
 	}
-	
-	private List<GuiListGlOperation> getSelectedGuiListArmorItemGlOperations()
+
+	private List<GuiListGlOperation<?>> getSelectedGuiListArmorItemGlOperations()
 	{
 		return armorItemGlLists[selectedTabIndex][selectedSubTabIndex - 1];
 	}
-	
+
 	public boolean scalePixel()
 	{
 		return buttonScalePixel.selected;
 	}
-	
-	@Override
-	public void handleMouseInput() throws IOException
+
+	public void refreshListsAndSelectEntry(int selectedEntry, boolean armorItem,
+			boolean scrollToEnd, int glListRemovalIndex)
 	{
-		super.handleMouseInput();
-		if (!playerBoxClicked && !buttonAddRotation.visible)
+		GuiListChiseledArmor<?> list =
+				armorItem ? getSelectedGuiListArmorItem() : getSelectedGuiListGlOperation();
+		if (glListRemovalIndex >= 0
+				&& glListRemovalIndex < getSelectedGuiListArmorItemGlOperations().size())
+			getSelectedGuiListArmorItemGlOperations().remove(glListRemovalIndex);
+		if (selectedEntry >= 0)
+			list.selectListEntry(selectedEntry);
+		if (armorItem && scrollToEnd)
 		{
-			getSelectedGuiListArmorItem().handleMouseInput();
-			getSelectedGuiListGlOperation().handleMouseInput();
+			List<GuiListGlOperation<?>> operationLists = getSelectedGuiListArmorItemGlOperations();
+			int itemIndex = getSelectedGuiListArmorItem().getSelectListEntryIndex();
+			while (itemIndex >= operationLists.size())
+				operationLists.add(createGuiListGlOperation(getSelectedGuiListArmorItem().armorPiece));
 		}
-		Pair<Vec3d, Float> pair = GuiHelper.scaleObjectWithMouseWheel(this, boxPlayer, playerTranslation, playerScale, 5.0F, 40.25F);
-		playerTranslation = pair.getLeft();
-		playerScale = pair.getRight();
+		refreshLists(true);
+		if (scrollToEnd)
+			list.setScrollAmount(Double.MAX_VALUE);
+		waitingForServerResponse = false;
+		updateButtons();
 	}
-	
-	@Override
-	protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick)
+
+	private void refreshLists(boolean onlySelected)
 	{
-		super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
-		if (!playerBoxClicked)
+		for (int armorIndex = 0; armorIndex < armorItemLists.length; armorIndex++)
+		{
+			ItemStack stack = getArmorStack(armorIndex);
+			if (armorPieces[armorIndex] != null && ItemStackHelper.isChiseledArmorStack(stack))
+				armorPieces[armorIndex].loadFromNBT(ItemStackHelper.getNBTOrNew(stack));
+			for (int partIndex = 0; partIndex < armorItemLists[armorIndex].length; partIndex++)
+			{
+				GuiListArmorItem armorList = armorItemLists[armorIndex][partIndex];
+				if (armorList == null)
+					continue;
+				armorList.refreshList();
+				if (onlySelected && armorIndex != selectedTabIndex)
+					continue;
+				for (int itemIndex = 0; itemIndex < armorItemGlLists[armorIndex][partIndex].size();
+						itemIndex++)
+				{
+					GuiListGlOperation<?> operationList =
+							armorItemGlLists[armorIndex][partIndex].get(itemIndex);
+					if (operationList instanceof GuiListGlOperationItem itemList)
+						itemList.refreshList(itemIndex);
+					else
+						operationList.refreshList();
+				}
+			}
+			if (armorPieces[armorIndex] != null && (!onlySelected || armorIndex == selectedTabIndex))
+			{
+				globalPreGlLists[armorIndex].refreshList();
+				globalPostGlLists[armorIndex].refreshList();
+			}
+		}
+	}
+
+	@Override
+	public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)
+	{
+		lastMouseX = mouseX;
+		lastMouseY = mouseY;
+		super.extractContents(graphics, mouseX, mouseY, partialTick);
+		if (selectedTabIndex < 0)
 			return;
-		
-		float deltaX = mouseInitialX - mouseX;
-		float deltaY = mouseInitialY - mouseY;
-		if (clickedMouseButton == 0)
-		{
-			mouseInitialX = mouseX;
-			mouseInitialY = mouseY;
-		}
-		Triple<Vec3d, Vec3d, Float> triple = GuiHelper.dragObject(clickedMouseButton, deltaX, deltaY,
-				playerTranslationInitial, playerRotation, playerScale, 5.0F, 2.0F, 3.0F, buttonPlayerRotate.selected);
-		playerTranslation = triple.getLeft();
-		playerRotation = triple.getMiddle();
-		playerScale = triple.getRight();
+		GuiListArmorItem armorList = getSelectedGuiListArmorItem();
+		GuiListGlOperation<?> operationList = getSelectedGuiListGlOperation();
+		operationList.setDrawEntries(!buttonAddRotation.visible);
+		armorList.extractRenderState(graphics, mouseX, mouseY, partialTick);
+		operationList.extractRenderState(graphics, mouseX, mouseY, partialTick);
 	}
-	
+
 	@Override
-	protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException
+	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)
 	{
-		super.mouseClicked(mouseX, mouseY, mouseButton);
-		if (!buttonAddRotation.visible)
-		{
-			getSelectedGuiListArmorItem().mouseClicked(mouseX, mouseY, mouseButton);
-			getSelectedGuiListGlOperation().mouseClicked(mouseX, mouseY, mouseButton);
-		}
-		else
-		{
-			if (!buttonGlAdd.isMouseOver() && (!GuiHelper.isCursorInsideBox(boxGlOperation, mouseX, mouseY)
-					|| buttonAddRotation.isMouseOver() || buttonAddTranslation.isMouseOver() || buttonAddScale.isMouseOver()))
-			{
-				hideAddGlButtons();
-			}
-		}
-		playerBoxClicked = GuiHelper.isCursorInsideBox(boxPlayer, mouseX, mouseY);
-		mouseInitialX = mouseX;
-		mouseInitialY = mouseY;
-		playerTranslationInitial = new Vec3d(playerTranslation.x, playerTranslation.y, 0);
+		super.extractBackground(graphics, mouseX, mouseY, partialTick);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE_GUI, leftPos + 24, topPos,
+				0, 0, imageWidth, imageHeight, 512, 512);
+		extractPlayerPreview(graphics, mouseX, mouseY);
+		if (buttonHelp != null && buttonHelp.selected)
+			extractHelpHighlights(graphics);
 	}
-	
-	@Override
-	protected void mouseReleased(int mouseX, int mouseY, int state)
+
+	private void extractPlayerPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY)
 	{
-		super.mouseReleased(mouseX, mouseY, state);
-		if (!buttonAddRotation.visible)
-		{
-			getSelectedGuiListArmorItem().mouseReleased(mouseX, mouseY, state);
-			getSelectedGuiListGlOperation().mouseReleased(mouseX, mouseY, state);
-		}
-		mouseInitialX = 0;
-		mouseInitialY = 0;
-		playerBoxClicked = false;
-	}
-	
-	@Override
-	public void updateScreen()
-	{
-		super.updateScreen();
-		getSelectedGuiListGlOperation().updateScreen();
-	}
-	
-	@Override
-	public void drawScreen(int mouseX, int mouseY, float partialTicks)
-	{
-		drawDefaultBackground();
-		super.drawScreen(mouseX, mouseY, partialTicks);
-		if (playerBoxClicked || buttonAddRotation.visible)
-		{
-			if (buttonAddRotation.visible && buttonHelp.selected
-					&& (buttonAddRotation.isMouseOver() || buttonAddTranslation.isMouseOver() || buttonAddScale.isMouseOver()))
-				drawHoveringText(buttonAddRotation.getHoverText(), mouseX, mouseY);
-			
+		if (minecraft.player == null || buttonPlayerFollowCursor == null)
 			return;
-		}
-		renderHoveredToolTip(mouseX, mouseY);
-		GuiHelper.drawHoveringTextForButtons(this, buttonList, mouseX, mouseY);
-		GuiListGlOperation glOperationsList = getSelectedGuiListGlOperation();
-		if (GuiHelper.isCursorInsideBox(boxGlOperation, mouseX, mouseY))
-		{
-			for (int i = 0; i < glOperationsList.getSize(); i++)
-			{
-				GuiListEntryGlOperation entry = (GuiListEntryGlOperation) glOperationsList.getListEntry(i);
-				if (entry.isElementHovered(buttonHelp.selected))
-				{
-					drawHoveringText(entry.getElementHoverText(buttonHelp.selected ? glOperationHoverHelpText : null), mouseX, mouseY);
-					break;
-				}
-			}
-		}
-		if (GuiHelper.isCursorInsideBox(boxArmorItem, mouseX, mouseY))
-		{
-			GuiListArmorItem armorItemsList = getSelectedGuiListArmorItem();
-			for (int i = 0; i < armorItemsList.getSize(); i++)
-			{
-				GuiListEntryArmorItem entry = (GuiListEntryArmorItem) armorItemsList.getListEntry(i);
-				if (entry.isSlotHovered())
-				{
-					if (buttonHelp.selected)
-						drawHoveringText(getArmoritemSlotHoverhelpText("These slots"), mouseX, mouseY);
-					else if (entry.getStack() != null)
-						renderToolTip(entry.getStack(), mouseX, mouseY);
-					
-					break;
-				}
-			}
-		}
-		if (buttonHelp.selected)
-		{
-			if (GuiHelper.isCursorInsideBox(boxTitleItems, mouseX, mouseY))
-				drawHoveringText(getArmoritemSlotHoverhelpText("The slots of the list below"), mouseX, mouseY);
-			else if (GuiHelper.isCursorInsideBox(boxTitleGlOperations, mouseX, mouseY))
-				drawHoveringText("The rendered items for the moving parts of armor pieces can have any number of GL operations applied " +
-					"to them. The three types are rotation, translation, and scale.\n\nGlobal pre/post-operations apply to all items of an armor piece, " +
-					"while item-specific operations only apply to a single item.\n\nFor more information on these three categories refer to the hover " +
-					"text of the corresponding buttons to the right." + glOperationHoverKeysHelpText, mouseX, mouseY);
-			
-			for (int i = 0; i < boxesData.length; i++)
-			{
-				if (GuiHelper.isCursorInsideBox(boxesData[i], mouseX, mouseY))
-				{
-					drawHoveringText(GL_OPERATION_DATA_TITLES[i] + " of the GL operations below", mouseX, mouseY);
-					break;
-				}
-			}
-		}
-	}
-	
-	private String getArmoritemSlotHoverhelpText(String prefix)
-	{
-		return prefix + " contain items of the selected moving part of the selected armor piece (" +
-				"currently, the " + ((ItemChiseledArmor) getArmorStack(selectedTabIndex).getItem()).MOVING_PARTS[selectedSubTabIndex - 1].getName() +
-				" of the " + ArmorType.values()[selectedTabIndex].getName() + ")\n\nSlots can be interacted with as follows:\n" + getPointMain("1") +
-				" Click with an item on the cursor to add a copy of that item.\n" + getPointMain("2") + " Shift-click to clear the copied item.\n" +
-				getPointMain("3") + " Middle mouse click in creative mode to get item.\n\nKey presses manipulate slots (along with any associated " +
-				"GL operations) as follows:\n" + getPointMain("Control + C") + " copy\n" + getPointMain("Control + V") + " paste\n" + getPointMain("Delete") + " delete\n";
-	}
-	
-	@Override
-	protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY)
-	{
-		fontRenderer.drawString("Items", 43, 13, 4210752);
-		fontRenderer.drawString("GL Operations", 96, 13, 4210752);
-		GuiListArmorItem armorItemsList = getSelectedGuiListArmorItem();
-		GuiListGlOperation glOperationsList = getSelectedGuiListGlOperation();
-		glOperationsList.setDrawEntries(!buttonAddRotation.visible);
-		GlStateManager.pushMatrix();
-		GlStateManager.translate(-guiLeft, -guiTop, 0);
-		armorItemsList.drawScreen(mouseX, mouseY);
-		glOperationsList.drawScreen(mouseX, mouseY);
-		GlStateManager.popMatrix();
-		if (buttonAddRotation.visible)
-		{
-			int y = 103;
-			fontRenderer.drawString(GL_OPERATION_TITLES[2], 244, y, 4210752);
-			GlStateManager.pushMatrix();
-			GlStateManager.translate(-0.5, 0, 0);
-			fontRenderer.drawString(GL_OPERATION_TITLES[0], 116, y, 4210752);
-			fontRenderer.drawString(GL_OPERATION_TITLES[1], 168, y, 4210752);
-			GlStateManager.popMatrix();
-		}
-		GlStateManager.pushMatrix();
-		GlStateManager.translate(-guiLeft, -guiTop, 0);
-		for (int i = 0; i < tabButtons.length; i++)
-		{
-			for (int j = 0; j < tabButtons[0].length; j++)
-			{
-				GuiButtonTab tab = tabButtons[i][j];
-				if (tab != null && tab.visible)
-					tab.renderIconStack();
-			}
-		}
-		if (buttonHelp.selected)
-		{
-			for (GuiButtonTextured[][] checkBoxes : concealmentCheckBoxes)
-			{
-				for (int i = 0; i < checkBoxes.length; i++)
-				{
-					GuiButtonTextured[] checkBoxs2 = checkBoxes[i];
-					for (int j = 0; j < checkBoxs2.length; j++)
-					{
-						GuiButtonTextured checkBox = checkBoxs2[j];
-						if (checkBox != null && checkBox.visible)
-							drawRect(checkBox.x - (j == 1 || i == selectedSubTabIndex - 1 ? 4 : 2), checkBox.y - 1, checkBox.x + checkBox.width + (j == 0 ? -2 : 1), checkBox.y + checkBox.height + 3, HELP_TEXT_BACKGROUNG_COLOR);
-					}
-				}
-			}
-		}
-		GlStateManager.popMatrix();
-		glScissorBox(boxArmorItem);
-		int x, y;
-		for (int i = 0; i < armorItemsList.getSize(); i++)
-		{
-			ItemStack stack = ((GuiListEntryArmorItem) armorItemsList.getListEntry(i)).getStack();
-			if (stack.isEmpty())
-				continue;
-			
-			RenderHelper.enableGUIStandardItemLighting();
-			OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
-			GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-			x = armorItemsList.left + 6 - guiLeft;
-			y = (armorItemsList.top - armorItemsList.getAmountScrolled()) + i * armorItemsList.slotHeight + armorItemsList.headerPadding + 3 - guiTop;
-			zLevel = 100.0F;
-			itemRender.zLevel = 100.0F;
-			GlStateManager.enableDepth();
-			itemRender.renderItemAndEffectIntoGUI(mc.player, stack, x, y);
-			itemRender.renderItemOverlayIntoGUI(fontRenderer, stack, x, y, null);
-			itemRender.zLevel = 0.0F;
-			zLevel = 0.0F;
-		}
-		GuiHelper.glScissorDisable();
-	}
-	
-	@Override
-	protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY)
-	{
-		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-		ClientHelper.bindTexture(TEXTURE_GUI);
-		int i = (width - xSize) / 2;
-		int j = (height - ySize) / 2;
-		drawModalRectWithCustomSizedTexture(i + 24, j, 0, 0, xSize, ySize, 512, 512);
-		GlStateManager.pushMatrix();
-		glScissorBox(boxPlayer);
-		int x = i + 266;
-		int y = j + 216;
-		GlStateManager.translate(x, y, 0);
-		GlStateManager.scale(playerScale, playerScale, playerScale);
-		GlStateManager.translate(playerTranslation.x * (1 / playerScale), (float) (playerTranslation.y + 3) * (1 / playerScale), 150);
-		if(!buttonPlayerFollowCursor.selected)
-		{
-			GlStateManager.translate(0, -PLAYER_HEIGHT_HALF, 0);
-			GlStateManager.rotate((float) -playerRotation.x, 1, 0, 0);
-			GlStateManager.rotate((float) playerRotation.y, 0, 1, 0);
-			GlStateManager.translate(0, PLAYER_HEIGHT_HALF, 0);
-		}
-		float lookX = 0;
-		float lookY = 0;
+		EntityRenderState state =
+				minecraft.getEntityRenderDispatcher().extractEntity(minecraft.player, 1.0F);
+		if (!(state instanceof LivingEntityRenderState living))
+			return;
+		float yaw;
+		float pitch;
 		if (buttonPlayerFollowCursor.selected)
 		{
-			lookX = x - mouseX + (float) playerTranslation.x;
-			lookY = y - mouseY + (float) playerTranslation.y - PLAYER_HEIGHT_EYES * playerScale + 3;
-		}
-		drawEntityOnScreen(40, lookX, lookY, mc.player);
-		GuiHelper.glScissorDisable();
-		GlStateManager.popMatrix();
-		if (buttonHelp.selected)
-		{
-			drawRect((int) boxTitleItems.minX, (int) boxTitleItems.minY, (int) boxTitleItems.maxX, (int) boxTitleItems.maxY, HELP_TEXT_BACKGROUNG_COLOR);
-			drawRect((int) boxTitleGlOperations.minX, (int) boxTitleGlOperations.minY,
-					(int) boxTitleGlOperations.maxX, (int) boxTitleGlOperations.maxY, HELP_TEXT_BACKGROUNG_COLOR);
-			for (AxisAlignedBB box : boxesData)
-				drawRect((int) box.minX, (int) box.minY, (int) box.maxX, (int) box.maxY, HELP_TEXT_BACKGROUNG_COLOR);
-		}
-	}
-	
-	private void glScissorBox(AxisAlignedBB box)
-	{
-		GuiHelper.glScissor((int) box.minX, (int) box.minY, (int) (box.maxX - box.minX), (int) (box.maxY - box.minY));
-	}
-	
-	private void drawEntityOnScreen(int scale, float lookX, float lookY, EntityLivingBase entity)
-	{
-		GlStateManager.enableColorMaterial();
-		GlStateManager.pushMatrix();
-		GlStateManager.scale(-scale, scale, scale);
-		GlStateManager.rotate(180.0F, 0.0F, 0.0F, 1.0F);
-		float f = entity.renderYawOffset;
-		float f1 = entity.rotationYaw;
-		float f2 = entity.rotationPitch;
-		float f3 = entity.prevRotationYawHead;
-		float f4 = entity.rotationYawHead;
-		GlStateManager.rotate(135.0F, 0.0F, 1.0F, 0.0F);
-		RenderHelper.enableStandardItemLighting();
-		if (buttonFullIlluminationOn.selected)
-			GlStateManager.disableLighting();
-		
-		GlStateManager.rotate(-135.0F, 0.0F, 1.0F, 0.0F);
-		GlStateManager.rotate((float) -Math.atan(lookY / 40.0F) * 20.0F, 1.0F, 0.0F, 0.0F);
-		entity.renderYawOffset = (float) Math.atan(lookX / 40.0F) * 20.0F;
-		entity.rotationYaw = (float) Math.atan(lookX / 40.0F) * 40.0F;
-		entity.rotationPitch = (float) -Math.atan(lookY / 40.0F) * 20.0F;
-		entity.rotationYawHead = entity.rotationYaw;
-		entity.prevRotationYawHead = entity.rotationYaw;
-		RenderManager rendermanager = ClientHelper.getRenderManager();
-		rendermanager.setPlayerViewY(180.0F);
-		rendermanager.setRenderShadow(false);
-		rendermanager.doRenderEntity(entity, 0.0D, 0.0D, 0.0D, 0.0F, 1.0F, false);
-		rendermanager.setRenderShadow(true);
-		entity.renderYawOffset = f;
-		entity.rotationYaw = f1;
-		entity.rotationPitch = f2;
-		entity.prevRotationYawHead = f3;
-		entity.rotationYawHead = f4;
-		GlStateManager.popMatrix();
-		RenderHelper.disableStandardItemLighting();
-		GlStateManager.disableRescaleNormal();
-		GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
-		GlStateManager.disableTexture2D();
-		GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
-	}
-	
-	@Override
-	protected void keyTyped(char typedChar, int keyCode) throws IOException
-	{
-		boolean cDown = Keyboard.isKeyDown(Keyboard.KEY_C);
-		if (buttonAddRotation.visible)
-		{
-			if (keyCode == Keyboard.KEY_ESCAPE || this.mc.gameSettings.keyBindInventory.isActiveAndMatches(keyCode))
-				hideAddGlButtons();
-		}
-		else if (!isCtrlKeyDown() && (cDown || Keyboard.isKeyDown(Keyboard.KEY_R)))
-		{
-			if (!cDown)
-				resetRotationAndScale();
-			
-			playerTranslation = new Vec3d(0, -PLAYER_HEIGHT_HALF + PLAYER_HEIGHT_HALF * playerScale, 0);
+			float entityX = leftPos + 266 + (float) playerTranslation.x;
+			float eyesY = topPos + 216 + (float) playerTranslation.y
+					- PLAYER_HEIGHT_EYES * playerScale + 3.0F;
+			yaw = (float) Math.atan((entityX - mouseX) / 40.0F) * 20.0F;
+			pitch = (float) Math.atan((eyesY - mouseY) / 40.0F) * 20.0F;
 		}
 		else
 		{
-			ScaledResolution scaledresolution = new ScaledResolution(mc);
-			int mouseX = Mouse.getX() * scaledresolution.getScaledWidth() / mc.displayWidth;
-			int mouseY = scaledresolution.getScaledHeight() - Mouse.getY() * scaledresolution.getScaledHeight() /mc.displayHeight - 1;
-			boolean affectGlOperationsList = GuiHelper.isCursorInsideBox(boxGlOperation, mouseX, mouseY);
-			if (affectGlOperationsList && fieldIsFocused(getSelectedGuiListGlOperation()))
+			yaw = (float) playerRotation.y;
+			pitch = (float) playerRotation.x;
+		}
+		living.bodyRot = 180.0F + yaw;
+		living.yRot = yaw;
+		living.xRot = -pitch;
+		living.boundingBoxWidth /= living.scale;
+		living.boundingBoxHeight /= living.scale;
+		living.scale = 1.0F;
+		if (buttonFullIlluminationOn.selected)
+			living.lightCoords = FULL_BRIGHT;
+		state.shadowPieces.clear();
+		state.outlineColor = 0;
+
+		float renderScale = 40.0F * playerScale;
+		Vector3f offset = new Vector3f((float) playerTranslation.x / renderScale,
+				living.boundingBoxHeight / 2.0F + 0.0625F
+						+ (float) playerTranslation.y / renderScale, 0.0F);
+		Quaternionf cameraRotation = new Quaternionf().rotateX((float) Math.toRadians(pitch));
+		Quaternionf modelRotation = new Quaternionf().rotateZ((float) Math.PI).mul(cameraRotation);
+		graphics.enableScissor((int) boxPlayer.minX, (int) boxPlayer.minY,
+				(int) boxPlayer.maxX, (int) boxPlayer.maxY);
+		graphics.entity(state, renderScale, offset, modelRotation, cameraRotation,
+				(int) boxPlayer.minX, (int) boxPlayer.minY,
+				(int) boxPlayer.maxX, (int) boxPlayer.maxY);
+		graphics.disableScissor();
+	}
+
+	private void extractHelpHighlights(GuiGraphicsExtractor graphics)
+	{
+		fillBox(graphics, boxTitleItems);
+		fillBox(graphics, boxTitleGlOperations);
+		for (AABB box : boxesData)
+			fillBox(graphics, box);
+		for (int armorIndex = 0; armorIndex < concealmentCheckBoxes.length; armorIndex++)
+			for (int partIndex = 0; partIndex < concealmentCheckBoxes[armorIndex].length; partIndex++)
+				for (int overlay = 0; overlay < concealmentCheckBoxes[armorIndex][partIndex].length; overlay++)
+				{
+					GuiButtonTextured checkBox =
+							concealmentCheckBoxes[armorIndex][partIndex][overlay];
+					if (checkBox == null || !checkBox.visible)
+						continue;
+					int left = checkBox.getX()
+							- (overlay == 1 || partIndex == selectedSubTabIndex - 1 ? 4 : 2);
+					graphics.fill(left, checkBox.getY() - 1,
+							checkBox.getRight() + (overlay == 0 ? -2 : 1),
+							checkBox.getBottom() + 3, HELP_TEXT_BACKGROUNG_COLOR);
+				}
+	}
+
+	private static void fillBox(GuiGraphicsExtractor graphics, AABB box)
+	{
+		graphics.fill((int) box.minX, (int) box.minY, (int) box.maxX, (int) box.maxY,
+				HELP_TEXT_BACKGROUNG_COLOR);
+	}
+
+	@Override
+	protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY)
+	{
+		graphics.text(font, "Items", 43, 13, 0xFF404040, false);
+		graphics.text(font, "GL Operations", 96, 13, 0xFF404040, false);
+		String[] components = {"x", "y", "z", "α"};
+		for (int index = 0; index < components.length; index++)
+			graphics.text(font, components[index], 128 + index * 45 - (index == 3 ? 7 : 0),
+					25, 0xFFFFFFFF, false);
+		if (buttonAddRotation != null && buttonAddRotation.visible)
+		{
+			graphics.text(font, GL_OPERATION_TITLES[0], 116, 103, 0xFF404040, false);
+			graphics.text(font, GL_OPERATION_TITLES[1], 168, 103, 0xFF404040, false);
+			graphics.text(font, GL_OPERATION_TITLES[2], 244, 103, 0xFF404040, false);
+		}
+	}
+
+	@Override
+	protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY)
+	{
+		if (selectedTabIndex >= 0 && !playerDragging && !buttonAddRotation.visible)
+		{
+			GuiListGlOperation<?> operationList = getSelectedGuiListGlOperation();
+			if (operationList.contains(mouseX, mouseY))
+				for (int index = 0; index < operationList.size(); index++)
+				{
+					GuiListEntryGlOperation entry =
+							(GuiListEntryGlOperation) operationList.getListEntry(index);
+					if (entry != null && entry.isElementHovered(buttonHelp.selected))
+					{
+						setTextTooltip(graphics,
+								entry.getElementHoverText(buttonHelp.selected
+										? glOperationHoverHelpText : null),
+								mouseX, mouseY);
+						return;
+					}
+				}
+
+			GuiListArmorItem armorList = getSelectedGuiListArmorItem();
+			if (armorList.contains(mouseX, mouseY))
+				for (int index = 0; index < armorList.size(); index++)
+				{
+					GuiListEntryArmorItem entry =
+							(GuiListEntryArmorItem) armorList.getListEntry(index);
+					if (entry == null || !entry.isSlotHovered())
+						continue;
+					if (buttonHelp.selected)
+						setTextTooltip(graphics, getArmorItemSlotHoverHelpText("These slots"),
+								mouseX, mouseY);
+					else if (!entry.getStack().isEmpty())
+						graphics.setTooltipForNextFrame(font, entry.getStack(), mouseX, mouseY);
+					return;
+				}
+		}
+		if (selectedTabIndex >= 0 && buttonHelp != null && buttonHelp.selected)
+		{
+			if (inside(boxTitleItems, mouseX, mouseY))
 			{
-				getSelectedGuiListGlOperation().keyTyped(typedChar, keyCode);
-				super.keyTyped(typedChar, keyCode);
+				setTextTooltip(graphics,
+						getArmorItemSlotHoverHelpText("The slots of the list below"), mouseX, mouseY);
 				return;
 			}
-			if (!waitingForServerResponse && affectGlOperationsList && (Keyboard.isKeyDown(Keyboard.KEY_UP) || Keyboard.isKeyDown(Keyboard.KEY_DOWN)))
+			if (inside(boxTitleGlOperations, mouseX, mouseY))
 			{
-				moveGlOperationInList(Keyboard.isKeyDown(Keyboard.KEY_UP));
+				setTextTooltip(graphics,
+						"Rendered moving-part items can have rotation, translation, and scale operations. "
+								+ "Global pre/post operations affect all items; item operations affect one."
+								+ glOperationHoverKeysHelpText,
+						mouseX, mouseY);
+				return;
 			}
-			else if (!waitingForServerResponse && (affectGlOperationsList || GuiHelper.isCursorInsideBox(boxArmorItem, mouseX, mouseY))
-					&& (Keyboard.isKeyDown(Keyboard.KEY_DELETE) || isCtrlKeyDown() && (cDown || Keyboard.isKeyDown(Keyboard.KEY_V))))
-			{
-				GuiListChiseledArmor list = affectGlOperationsList ? getSelectedGuiListGlOperation() : getSelectedGuiListArmorItem();
-				if (cDown)
+			for (int index = 0; index < boxesData.length; index++)
+				if (inside(boxesData[index], mouseX, mouseY))
 				{
-					if (affectGlOperationsList)
-					{
-						GuiListEntryChiseledArmor entry = list.getSelectedListEntry();
-						if (entry != null)
-						{
-							copiedGlOperation = new NBTTagCompound();
-							((GlOperation) entry.entryObject).saveToNBT(copiedGlOperation);
-						}
-					}
-					else
-					{
-						GuiListEntryChiseledArmor<ArmorItem> entry = list.getSelectedListEntry();
-						if (entry != null)
-						{
-							copiedArmorItem = entry.entryObject.getStack().copy();
-							copiedArmorItemGlOperations = new NBTTagCompound();
-							GlOperation.saveListToNBT(copiedArmorItemGlOperations, NBTKeys.ARMOR_GL_OPERATIONS, entry.entryObject.getGlOperations());
-						}
-					}
+					setTextTooltip(graphics,
+							GL_OPERATION_DATA_TITLES[index] + " of the GL operations below",
+							mouseX, mouseY);
+					return;
 				}
-				else
-				{
-					if (Keyboard.isKeyDown(Keyboard.KEY_V))
-					{
-						if (!affectGlOperationsList)
-							addOrRemoveArmorItemListData((GuiListArmorItem) list, list.getSize(), true);
-						else if (copiedGlOperation != null)
-							addGlOperationToList(new GlOperation(copiedGlOperation));
-					}
-					else
-					{
-						if (affectGlOperationsList)
-						{
-							removeGlOperationFromListOrEnterAddSelection(false);
-						}
-						else
-						{
-							GuiListEntryChiseledArmor<ArmorItem> entry = getSelectedGuiListArmorItem().getSelectedListEntry();
-							int index = list.getSelectListEntryIndex();
-							if (entry != null)
-								addOrRemoveArmorItemListData((GuiListArmorItem) list, index != 0 && index == list.getSize() - 1 ? index - 1 : -1, false);
-						}
-					}
-				}
-			}
-			else
-			{
-				getSelectedGuiListGlOperation().keyTyped(typedChar, keyCode);
-				super.keyTyped(typedChar, keyCode);
-			}
 		}
+		super.extractTooltip(graphics, mouseX, mouseY);
 	}
-	
-	private boolean fieldIsFocused(GuiListChiseledArmor list)
+
+	private void setTextTooltip(GuiGraphicsExtractor graphics, String text, int mouseX, int mouseY)
 	{
-		for (int i = 0; i < list.getSize(); i++)
+		graphics.setTooltipForNextFrame(font, font.split(Component.literal(text), 280), mouseX, mouseY);
+	}
+
+	private String getArmorItemSlotHoverHelpText(String prefix)
+	{
+		ItemChiseledArmor armor = (ItemChiseledArmor) getArmorStack(selectedTabIndex).getItem();
+		return prefix + " contain items for the selected " + armor.MOVING_PARTS[selectedSubTabIndex - 1].getName()
+				+ " of the " + ArmorType.values()[selectedTabIndex].getName()
+				+ ".\n\n" + getPointMain("1") + " Click with a cursor item to copy it into the slot.\n"
+				+ getPointMain("2") + " Shift-click to clear it.\n"
+				+ getPointMain("3") + " Creative middle-click to pick it up.\n\n"
+				+ getPointMain("Control + C") + " copy slot and operations\n"
+				+ getPointMain("Control + V") + " paste\n"
+				+ getPointMain("Delete") + " delete";
+	}
+
+	private static boolean inside(AABB box, double x, double y)
+	{
+		return box != null && x >= box.minX && x < box.maxX && y >= box.minY && y < box.maxY;
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY,
+			double horizontalAmount, double verticalAmount)
+	{
+		if (selectedTabIndex >= 0 && verticalAmount != 0.0D && inside(boxPlayer, mouseX, mouseY))
 		{
-			if (((GuiListEntryGlOperation) list.getListEntry(i)).fieldIsFocused())
+			float oldScale = playerScale;
+			playerScale = Mth.clamp(playerScale + (float) (verticalAmount * 0.6F * playerScale),
+					0.1F, 5.0F);
+			if (oldScale != playerScale)
+			{
+				float centerX = (float) ((boxPlayer.minX + boxPlayer.maxX) * 0.5)
+						+ (float) playerTranslation.x;
+				float centerY = (float) ((boxPlayer.minY + boxPlayer.maxY) * 0.5)
+						+ (float) playerTranslation.y;
+				float factor = playerScale / oldScale - 1.0F;
+				playerTranslation = playerTranslation.add(
+						-(mouseX - centerX) * factor, -(mouseY - centerY) * factor, 0);
+			}
+			return true;
+		}
+		if (selectedTabIndex >= 0 && !buttonAddRotation.visible)
+		{
+			GuiListArmorItem armorList = getSelectedGuiListArmorItem();
+			if (armorList.contains(mouseX, mouseY)
+					&& armorList.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount))
+				return true;
+			GuiListGlOperation<?> operationList = getSelectedGuiListGlOperation();
+			if (operationList.contains(mouseX, mouseY)
+					&& operationList.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount))
 				return true;
 		}
-		return false;
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
-	
-	private boolean hideAddGlButtons()
-	{
-		return buttonAddRotation.visible = buttonAddTranslation.visible = buttonAddScale.visible = false;
-	}
-	
+
 	@Override
-	protected void handleMouseClick(Slot slot, int slotId, int mouseButton, ClickType type)
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick)
 	{
-		if (type != ClickType.PICKUP_ALL)
-			super.handleMouseClick(slot, slotId, mouseButton, type);
-	}
-	
-	@Override
-	protected void actionPerformed(GuiButton button) throws IOException
-	{
-		if (waitingForServerResponse)
-		{
-			super.actionPerformed(button);
-			return;
-		}
 		if (buttonAddRotation.visible)
 		{
-			if (button == buttonAddRotation || button == buttonAddTranslation || button == buttonAddScale)
-				addGlOperationToList(button == buttonAddRotation ? new GlOperation(GlOperationType.ROTATION)
-						: (button == buttonAddTranslation ? new GlOperation(GlOperationType.TRANSLATION) : new GlOperation(GlOperationType.SCALE, 1, 1, 1)));
-			
+			super.mouseClicked(event, doubleClick);
+			boolean overChoice = overAddOperationButton(event.x(), event.y());
+			if (!buttonGlAdd.isMouseOver(event.x(), event.y())
+					&& (!inside(boxGlOperation, event.x(), event.y()) || overChoice))
+				hideAddGlButtons();
+			if (!overChoice && inside(boxPlayer, event.x(), event.y())
+					&& (event.button() == 0 || event.button() == 1))
+			{
+				startPlayerDrag(event);
+				return true;
+			}
+			return true;
+		}
+		if (selectedTabIndex >= 0)
+		{
+			GuiListArmorItem armorList = getSelectedGuiListArmorItem();
+			if (armorList.contains(event.x(), event.y())
+					&& armorList.mouseClicked(event, doubleClick))
+			{
+				updateButtons();
+				return true;
+			}
+			GuiListGlOperation<?> operationList = getSelectedGuiListGlOperation();
+			if (operationList.contains(event.x(), event.y())
+					&& operationList.mouseClicked(event, doubleClick))
+			{
+				updateButtons();
+				return true;
+			}
+			if (inside(boxPlayer, event.x(), event.y())
+					&& (event.button() == 0 || event.button() == 1))
+			{
+				startPlayerDrag(event);
+				return true;
+			}
+		}
+		return super.mouseClicked(event, doubleClick);
+	}
+
+	private void startPlayerDrag(MouseButtonEvent event)
+	{
+		playerDragging = true;
+		playerDragButton = event.button();
+		dragStartX = event.x();
+		dragStartY = event.y();
+		dragStartTranslation = playerTranslation;
+	}
+
+	private boolean overAddOperationButton(double mouseX, double mouseY)
+	{
+		return buttonAddRotation.isMouseOver(mouseX, mouseY)
+				|| buttonAddTranslation.isMouseOver(mouseX, mouseY)
+				|| buttonAddScale.isMouseOver(mouseX, mouseY);
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY)
+	{
+		if (playerDragging)
+		{
+			double deltaX = dragStartX - event.x();
+			double deltaY = dragStartY - event.y();
+			if (playerDragButton == 0)
+			{
+				dragStartX = event.x();
+				dragStartY = event.y();
+				if (event.hasShiftDown() || event.hasControlDown())
+					playerScale = Mth.clamp(playerScale
+							+ (float) (deltaY * 0.05F * playerScale), 0.1F, 5.0F);
+				else if (buttonPlayerRotate.selected)
+					playerRotation = new Vec3(
+							Mth.clamp((float) playerRotation.x
+									- (float) (deltaY / playerScale * 2.0F), -90.0F, 90.0F),
+							playerRotation.y - deltaX / playerScale * 3.0F, 0);
+			}
+			else
+				playerTranslation = dragStartTranslation.add(-deltaX, -deltaY, 0);
+			return true;
+		}
+		if (selectedTabIndex >= 0 && !buttonAddRotation.visible)
+		{
+			if (getSelectedGuiListArmorItem().mouseDragged(event, dragX, dragY))
+				return true;
+			if (getSelectedGuiListGlOperation().mouseDragged(event, dragX, dragY))
+				return true;
+		}
+		return super.mouseDragged(event, dragX, dragY);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event)
+	{
+		boolean handled = playerDragging;
+		playerDragging = false;
+		if (selectedTabIndex >= 0 && !buttonAddRotation.visible)
+			handled |= getSelectedGuiListArmorItem().mouseReleased(event)
+					| getSelectedGuiListGlOperation().mouseReleased(event);
+		return handled || super.mouseReleased(event);
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event)
+	{
+		boolean cPressed = event.key() == InputConstants.KEY_C;
+		if (buttonAddRotation.visible)
+		{
+			if (event.isEscape() || minecraft.options.keyInventory.matches(event))
+				hideAddGlButtons();
+			return true;
+		}
+		if (!event.hasControlDown() && (cPressed || event.key() == InputConstants.KEY_R))
+		{
+			if (!cPressed)
+			{
+				playerRotation = new Vec3(30, -45, 0);
+				playerScale = 1.0F;
+			}
+			playerTranslation = Vec3.ZERO;
+			return true;
+		}
+		if (selectedTabIndex < 0)
+			return super.keyPressed(event);
+
+		boolean overGlList = inside(boxGlOperation, lastMouseX, lastMouseY);
+		GuiListGlOperation<?> operationList = getSelectedGuiListGlOperation();
+		if (overGlList && operationList.getSelectedListEntry() instanceof GuiListEntryGlOperation entry
+				&& entry.fieldIsFocused())
+			return operationList.keyPressed(event) || super.keyPressed(event);
+
+		if (!waitingForServerResponse && overGlList && (event.isUp() || event.isDown()))
+		{
+			moveGlOperationInList(event.isUp());
+			return true;
+		}
+
+		boolean overArmorList = inside(boxArmorItem, lastMouseX, lastMouseY);
+		boolean delete = event.key() == InputConstants.KEY_DELETE;
+		boolean copy = event.isCopy();
+		boolean paste = event.isPaste();
+		if (!waitingForServerResponse && (overGlList || overArmorList)
+				&& (delete || copy || paste))
+		{
+			if (copy)
+				copySelectedEntry(overGlList);
+			else if (paste)
+				pasteSelectedEntry(overGlList);
+			else
+				deleteSelectedEntry(overGlList);
+			return true;
+		}
+		return operationList.keyPressed(event) || super.keyPressed(event);
+	}
+
+	@Override
+	public boolean charTyped(CharacterEvent event)
+	{
+		return selectedTabIndex >= 0 && getSelectedGuiListGlOperation().charTyped(event)
+				|| super.charTyped(event);
+	}
+
+	private void copySelectedEntry(boolean glOperation)
+	{
+		if (glOperation)
+		{
+			GuiListEntryChiseledArmor<GlOperation> entry =
+					getSelectedGuiListGlOperation().getSelectedListEntry();
+			if (entry != null)
+			{
+				copiedGlOperation = new CompoundTag();
+				entry.entryObject.saveToNBT(copiedGlOperation);
+			}
+			return;
+		}
+		GuiListEntryChiseledArmor<ArmorItem> entry =
+				getSelectedGuiListArmorItem().getSelectedListEntry();
+		if (entry != null)
+		{
+			copiedArmorItem = entry.entryObject.getStack().copy();
+			copiedArmorItemGlOperations = new CompoundTag();
+			GlOperation.saveListToNBT(copiedArmorItemGlOperations,
+					NBTKeys.ARMOR_GL_OPERATIONS, entry.entryObject.getGlOperations());
+		}
+	}
+
+	private void pasteSelectedEntry(boolean glOperation)
+	{
+		if (glOperation)
+		{
+			if (copiedGlOperation != null)
+				addGlOperationToList(new GlOperation(copiedGlOperation));
+			return;
+		}
+		GuiListArmorItem list = getSelectedGuiListArmorItem();
+		pasteArmorItemListData(list, list.size());
+	}
+
+	private void deleteSelectedEntry(boolean glOperation)
+	{
+		if (glOperation)
+		{
+			removeGlOperationFromListOrEnterAddSelection(false);
+			return;
+		}
+		GuiListArmorItem list = getSelectedGuiListArmorItem();
+		if (list.getSelectedListEntry() != null)
+		{
+			int index = list.getSelectListEntryIndex();
+			addOrRemoveArmorItemListData(list,
+					index != 0 && index == list.size() - 1 ? index - 1 : -1, false);
+		}
+	}
+
+	@Override
+	protected void slotClicked(Slot slot, int slotId, int mouseButton, ContainerInput input)
+	{
+		if (input != ContainerInput.PICKUP_ALL)
+			super.slotClicked(slot, slotId, mouseButton, input);
+	}
+
+	private void handleButton(GuiButtonBase button)
+	{
+		if (waitingForServerResponse)
+			return;
+		if (buttonAddRotation.visible)
+		{
+			if (button == buttonAddRotation)
+				addGlOperationToList(new GlOperation(GlOperationType.ROTATION));
+			else if (button == buttonAddTranslation)
+				addGlOperationToList(new GlOperation(GlOperationType.TRANSLATION));
+			else if (button == buttonAddScale)
+				addGlOperationToList(new GlOperation(GlOperationType.SCALE, 1, 1, 1));
 			return;
 		}
 		if (button.id < 16)
 		{
-			int indexTab = button.id / 4;
-			int indexSubTab = button.id % 4;
-			GuiButtonTab buttonTab = tabButtons[indexTab][indexSubTab];
-			if (!buttonTab.selected)
+			int armorIndex = button.id / 4;
+			int subTab = button.id % 4;
+			GuiButtonTab tab = tabButtons[armorIndex][subTab];
+			if (!tab.selected)
 			{
-				selectedTabIndex = indexTab;
-				selectedSubTabIndex = indexSubTab == 0 ? 1 : indexSubTab;
-				if (indexSubTab != 0)
+				selectedTabIndex = armorIndex;
+				selectedSubTabIndex = subTab == 0 ? 1 : subTab;
+				if (subTab != 0)
 				{
-					ItemStack stack = getArmorStack(indexTab);
-					BitToolSettingsHelper.setArmorMovingPart(mc.player, stack, indexSubTab - 1,
-							BitToolSettingsHelper.getArmorMovingPartConfig(((ItemChiseledArmor) stack.getItem()).armorType),
-							getArmorSlot(indexTab), indexArmorSet);
+					ItemStack stack = getArmorStack(armorIndex);
+					BitToolSettingsHelper.setArmorMovingPart(minecraft.player, stack,
+							subTab - 1,
+							BitToolSettingsHelper.getArmorMovingPartConfig(
+									((ItemChiseledArmor) stack.getItem()).armorType),
+							getArmorSlot(armorIndex), indexArmorSet);
 				}
 			}
 			updateButtons();
@@ -1036,242 +1149,283 @@ public class GuiChiseledArmor extends GuiContainer
 			BitToolSettingsHelper.setArmorLookAtCursor(button == buttonPlayerFollowCursor);
 			updateButtons();
 		}
-		else if (button == buttonItemAdd || button == buttonItemDelete)
+		else if (button == buttonItemAdd)
 		{
 			GuiListArmorItem list = getSelectedGuiListArmorItem();
-			if (button == buttonItemAdd)
-			{
-				addOrRemoveArmorItemListData(list, list.getSize(), button);
-			}
-			else
-			{
-				GuiListEntryChiseledArmor<ArmorItem> entry = getSelectedGuiListArmorItem().getSelectedListEntry();
-				int index = list.getSelectListEntryIndex();
-				if (entry != null)
-					addOrRemoveArmorItemListData(list, index != 0 && index == list.getSize() - 1 ? index - 1 : -1, button);
-			}
+			addOrRemoveArmorItemListData(list, list.size(), true);
 		}
-		else if ((button == buttonGlAdd || button == buttonGlDelete))
-		{
+		else if (button == buttonItemDelete)
+			deleteSelectedEntry(false);
+		else if (button == buttonGlAdd || button == buttonGlDelete)
 			removeGlOperationFromListOrEnterAddSelection(button == buttonGlAdd);
-		}
-		else if ((button == buttonGlMoveUp || button == buttonGlMoveDown))
-		{
+		else if (button == buttonGlMoveUp || button == buttonGlMoveDown)
 			moveGlOperationInList(button == buttonGlMoveUp);
-		}
 		else if (button == buttonScale)
 		{
-			BitToolSettingsHelper.setArmorScale(mc.player, getArmorStack(selectedTabIndex),
-				(Integer.parseInt(buttonScale.displayString.substring(2)) / 2 + 1) % 3, Configs.armorScale, getArmorSlot(selectedTabIndex), indexArmorSet);
+			int scale = (getArmorScale() + 1) % ItemChiseledArmor.SCALE_TITLES.length;
+			BitToolSettingsHelper.setArmorScale(minecraft.player,
+					getArmorStack(selectedTabIndex), scale, Configs.armorScale,
+					getArmorSlot(selectedTabIndex), indexArmorSet);
 			updateButtons();
 		}
-		else if (button.id >= 1100 && button.id <= 1100 + ChiseledArmorSlotsHandler.COUNT_TYPES)
+		else if (button.id >= 1100
+				&& button.id <= 1100 + ChiseledArmorSlotsHandler.COUNT_SETS)
 		{
-			int index = button.id - 1100;
-			if (ChiseledArmorSlotsHandler.setHasArmor(index))
+			int setIndex = button.id - 1100;
+			if (setHasArmor(setIndex))
 			{
-				BitToolSettingsHelper.setArmorSetTabIndex(index);
-				ExtraBitManipulation.packetNetwork.sendToServer(new PacketOpenChiseledArmorGui());
+				BitToolSettingsHelper.setArmorSetTabIndex(setIndex);
+				PacketRegistration.sendToServer(new PacketOpenChiseledArmorGui());
 			}
 			else
-				button.enabled = false;
+				button.active = false;
 		}
-		else if (button.id >= 1200 && button.id < 1200 + concealmentCheckBoxes[0].length * 2)
+		else if (button.id >= 1200
+				&& button.id < 1200 + concealmentCheckBoxes[0].length * 2)
 		{
-			GuiButtonTextured checkBox = ((GuiButtonTextured) button);
+			GuiButtonTextured checkBox = (GuiButtonTextured) button;
 			int partIndex = button.id - 1200;
-			int len = concealmentCheckBoxes[0].length;
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketSetModelPartConcealed(getArmorSlot(selectedTabIndex),
-					indexArmorSet, getModelMovingPart(partIndex % len), partIndex / len == 1, checkBox.selected));
-			checkBox.selected ^= true;
-		}
-		else
-		{
-			super.actionPerformed(button);
+			int partCount = concealmentCheckBoxes[0].length;
+			PacketRegistration.sendToServer(new PacketSetModelPartConcealed(
+					getArmorSlot(selectedTabIndex), indexArmorSet,
+					getModelMovingPart(partIndex % partCount),
+					partIndex / partCount == 1, checkBox.selected));
+			checkBox.selected = !checkBox.selected;
 		}
 	}
-	
+
 	private void removeGlOperationFromListOrEnterAddSelection(boolean add)
 	{
-		if ((!buttonGlItems.selected || getSelectedGuiListArmorItem().getSize() > 0))
-		{
-			GuiListGlOperation list = getSelectedGuiListGlOperation();
-			if (add)
-			{
-				buttonAddRotation.visible = buttonAddTranslation.visible = buttonAddScale.visible = true;
-			}
-			else if (list.getSize() > 0)
-			{
-				int index = list.getSelectListEntryIndex();
-				setGlOperationListData(list.removeGlOperation(index), index != 0 && index == list.getSize() - 1 ? index - 1 : -1, true);
-			}
-		}
-	}
-	
-	private void addGlOperationToList(GlOperation glOperation)
-	{
-		if (getSelectedGuiListGlOperation().equals(emptyGlList))
-		{
-			List<GuiListGlOperation> list = getSelectedGuiListArmorItemGlOperations();
-			int index = getSelectedGuiListArmorItem().getSelectListEntryIndex();
-			while (index >= list.size())
-			{
-				list.add(createGuiListGlOperation(getSelectedGuiListArmorItem().armorPiece));
-			}
-		}
-		GuiListGlOperation list = getSelectedGuiListGlOperation();
-		int index = list.getSelectListEntryIndex();
-		setGlOperationListData(list.addGlOperation(list.getSize() > 0 ? ++index : index, glOperation), list.getSize() > 0 ? index : -1, true);
-	}
-	
-	private void moveGlOperationInList(boolean moveUp)
-	{
-		GuiListGlOperation list = getSelectedGuiListGlOperation();
-		int index = list.getSelectListEntryIndex();
-		if (moveUp ? index > 0 : index < list.getSize() - 1)
-			setGlOperationListData(list.moveGlOperation(index, (GlOperation) list.getGlOperations().get(index), moveUp), index += (moveUp ? -1 : 1), true);
-	}
-	
-	private int getArmorScale()
-	{
-		return BitToolSettingsHelper.getArmorScale(getArmorStack(selectedTabIndex).getTagCompound());
-	}
-	
-	private void addOrRemoveArmorItemListData(GuiListArmorItem list, int selectedArmorItem, GuiButton button)
-	{
-		boolean add = button == buttonItemAdd;
-		NBTTagCompound nbtGlOperations = new NBTTagCompound();
-		int scale = getArmorScale();
-		if (add && scale > 0)
-		{
-			float scale2 = (float) (1 / Math.pow(2, scale));
-			GlOperation.saveListToNBT(nbtGlOperations, NBTKeys.ARMOR_GL_OPERATIONS, Collections.singletonList(GlOperation.createScale(scale2, scale2, scale2)));
-		}
-		setArmorItemListData(list, selectedArmorItem, add ? ListOperation.ADD : ListOperation.REMOVE, ItemStack.EMPTY, nbtGlOperations);
-	}
-	
-	private void addOrRemoveArmorItemListData(GuiListArmorItem list, int selectedArmorItem, boolean add)
-	{
-		NBTTagCompound nbtGlOperations = new NBTTagCompound();
-		ListOperation listOperation;
-		ItemStack stack;
+		if (buttonGlItems.selected && getSelectedGuiListArmorItem().size() == 0)
+			return;
+		GuiListGlOperation<?> list = getSelectedGuiListGlOperation();
 		if (add)
 		{
-			listOperation = ListOperation.ADD;
-			stack = copiedArmorItem.copy();
-			nbtGlOperations = copiedArmorItemGlOperations.copy();
+			buttonAddRotation.visible = buttonAddTranslation.visible = buttonAddScale.visible = true;
+			return;
+		}
+		if (list.size() == 0)
+			return;
+		int index = list.getSelectListEntryIndex();
+		List<GlOperation> operations = list.removeGlOperation(index);
+		setGlOperationListData(operations,
+				ArmorGuiListState.clampSelection(index, operations.size()), true);
+	}
+
+	private void addGlOperationToList(GlOperation operation)
+	{
+		if (getSelectedGuiListGlOperation() == emptyGlList)
+		{
+			List<GuiListGlOperation<?>> lists = getSelectedGuiListArmorItemGlOperations();
+			int itemIndex = getSelectedGuiListArmorItem().getSelectListEntryIndex();
+			while (itemIndex >= lists.size())
+				lists.add(createGuiListGlOperation(getSelectedGuiListArmorItem().armorPiece));
+		}
+		GuiListGlOperation<?> list = getSelectedGuiListGlOperation();
+		int index = ArmorGuiListState.insertionIndex(list.getSelectListEntryIndex(), list.size());
+		setGlOperationListData(list.addGlOperation(index, operation), index, true);
+	}
+
+	private void moveGlOperationInList(boolean moveUp)
+	{
+		GuiListGlOperation<?> list = getSelectedGuiListGlOperation();
+		int index = list.getSelectListEntryIndex();
+		int destination = ArmorGuiListState.movedIndex(index, list.size(), moveUp);
+		if (destination != index)
+			setGlOperationListData(list.moveGlOperation(index, moveUp), destination, true);
+	}
+
+	private int getArmorScale()
+	{
+		return BitToolSettingsHelper.getArmorScale(
+				ItemStackHelper.getNBTOrNew(getArmorStack(selectedTabIndex)));
+	}
+
+	private void addOrRemoveArmorItemListData(GuiListArmorItem list,
+			int selectedArmorItem, boolean add)
+	{
+		CompoundTag operations = new CompoundTag();
+		if (add)
+		{
+			int scale = getArmorScale();
+			if (scale > 0)
+			{
+				float factor = (float) (1 / Math.pow(2, scale));
+				GlOperation.saveListToNBT(operations, NBTKeys.ARMOR_GL_OPERATIONS,
+						Collections.singletonList(GlOperation.createScale(factor, factor, factor)));
+			}
+			setArmorItemListData(list, selectedArmorItem, ListOperation.ADD,
+					ItemStack.EMPTY, operations);
 		}
 		else
-		{
-			listOperation = ListOperation.REMOVE;
-			stack = ItemStack.EMPTY;
-			nbtGlOperations = new NBTTagCompound();
-		}
-		setArmorItemListData(list, selectedArmorItem, listOperation, stack, nbtGlOperations);
+			setArmorItemListData(list, selectedArmorItem, ListOperation.REMOVE,
+					ItemStack.EMPTY, operations);
 	}
-	
+
+	private void pasteArmorItemListData(GuiListArmorItem list, int selectedArmorItem)
+	{
+		if (copiedArmorItem == null || copiedArmorItemGlOperations == null)
+			return;
+		setArmorItemListData(list, selectedArmorItem, ListOperation.ADD,
+				copiedArmorItem.copy(), copiedArmorItemGlOperations.copy());
+	}
+
 	public void modifyArmorItemListData(int selectedArmorItem, ItemStack stack)
 	{
-		NBTTagCompound nbtGlOperations = new NBTTagCompound();
-		setArmorItemListData(getSelectedGuiListArmorItem(), selectedArmorItem, ListOperation.MODIFY, stack, nbtGlOperations);
+		setArmorItemListData(getSelectedGuiListArmorItem(), selectedArmorItem,
+				ListOperation.MODIFY, stack, new CompoundTag());
 	}
-	
+
 	private void setArmorItemListData(GuiListArmorItem list, int selectedArmorItem,
-			ListOperation listOperation, ItemStack stack, NBTTagCompound nbtGlOperations)
+			ListOperation operation, ItemStack stack, CompoundTag operations)
 	{
-		ExtraBitManipulation.packetNetwork.sendToServer(new PacketChangeArmorItemList(getArmorSlot(selectedTabIndex), indexArmorSet, selectedSubTabIndex - 1,
-				list.getSelectListEntryIndex(), selectedArmorItem, listOperation, stack, nbtGlOperations, true, null));
+		PacketRegistration.sendToServer(new PacketChangeArmorItemList(
+				getArmorSlot(selectedTabIndex), indexArmorSet, selectedSubTabIndex - 1,
+				list.getSelectListEntryIndex(), selectedArmorItem, operation,
+				stack, operations, true));
 		waitingForServerResponse = true;
 	}
-	
+
 	public void setGlOperationListData(int selectedGlOperation, boolean refreshLists)
 	{
-		setGlOperationListData(getSelectedGuiListGlOperation().getGlOperations(), selectedGlOperation, refreshLists);
+		setGlOperationListData(getSelectedGuiListGlOperation().getGlOperations(),
+				selectedGlOperation, refreshLists);
 		waitingForServerResponse = false;
 	}
-	
-	private void setGlOperationListData(List<GlOperation> glOperations, int selectedGlOperation, boolean refreshLists)
+
+	private void setGlOperationListData(List<GlOperation> operations,
+			int selectedGlOperation, boolean refreshLists)
 	{
 		String key = buttonGlItems.selected ? NBTKeys.ARMOR_GL_OPERATIONS
-				: (buttonGlPre.selected ? NBTKeys.ARMOR_GL_OPERATIONS_PRE : NBTKeys.ARMOR_GL_OPERATIONS_POST);
-		NBTTagCompound nbt = new NBTTagCompound();
-		GlOperation.saveListToNBT(nbt, key, glOperations);
-		ExtraBitManipulation.packetNetwork.sendToServer(new PacketChangeGlOperationList(nbt, key, getArmorSlot(selectedTabIndex),
-				indexArmorSet, selectedSubTabIndex - 1, getSelectedGuiListArmorItem().getSelectListEntryIndex(), selectedGlOperation, refreshLists, null));
+				: buttonGlPre.selected ? NBTKeys.ARMOR_GL_OPERATIONS_PRE
+						: NBTKeys.ARMOR_GL_OPERATIONS_POST;
+		CompoundTag nbt = new CompoundTag();
+		GlOperation.saveListToNBT(nbt, key, operations);
+		PacketRegistration.sendToServer(new PacketChangeGlOperationList(nbt, key,
+				getArmorSlot(selectedTabIndex), indexArmorSet, selectedSubTabIndex - 1,
+				getSelectedGuiListArmorItem().getSelectListEntryIndex(),
+				selectedGlOperation, refreshLists));
 		waitingForServerResponse = true;
 	}
-	
+
 	private void updateButtons()
 	{
-		for (int i = 0; i < tabButtons.length; i++)
+		if (selectedTabIndex < 0)
+			return;
+		for (int armorIndex = 0; armorIndex < tabButtons.length; armorIndex++)
 		{
-			tabButtons[i][0].selected = i == selectedTabIndex;
-			NBTTagCompound nbt = ItemStackHelper.getNBTOrNew(getArmorStack(i));
-			if (i == selectedTabIndex)
+			GuiButtonTab armorTab = tabButtons[armorIndex][0];
+			if (armorTab == null)
+				continue;
+			armorTab.selected = armorIndex == selectedTabIndex;
+			CompoundTag nbt = ItemStackHelper.getNBTOrNew(getArmorStack(armorIndex));
+			if (armorIndex == selectedTabIndex)
 			{
-				int subTab = BitToolSettingsHelper.getArmorMovingPart(nbt, (ItemChiseledArmor) getArmorStack(i).getItem()).getPartIndex();
+				int subTab = BitToolSettingsHelper.getArmorMovingPart(
+						nbt, (ItemChiseledArmor) getArmorStack(armorIndex).getItem()).getPartIndex();
 				selectedSubTabIndex = subTab + 1;
 			}
-			for (int j = 1; j < tabButtons[i].length; j++)
+			for (int partIndex = 1; partIndex < tabButtons[armorIndex].length; partIndex++)
 			{
-				GuiButtonTab tab = tabButtons[i][j];
+				GuiButtonTab tab = tabButtons[armorIndex][partIndex];
 				if (tab != null)
 				{
-					tabButtons[i][j].selected = j == selectedSubTabIndex;
-					tabButtons[i][j].visible = i == selectedTabIndex;
+					tab.selected = partIndex == selectedSubTabIndex;
+					tab.visible = armorIndex == selectedTabIndex;
 				}
 			}
-			for (int j = 0; j < concealmentCheckBoxes[i].length; j++)
-			{
-				GuiButtonTextured[] checkBoxes = concealmentCheckBoxes[i][j];
-				if (checkBoxes == null)
-					continue;
-				
-				for (int k = 0; k < checkBoxes.length; k++)
+			ModelPartConcealer concealer = ModelPartConcealer.loadFromNBT(nbt);
+			for (int partIndex = 0; partIndex < concealmentCheckBoxes[armorIndex].length;
+					partIndex++)
+				for (int overlay = 0; overlay < 2; overlay++)
 				{
-					GuiButtonTextured checkBox = checkBoxes[k];
+					GuiButtonTextured checkBox =
+							concealmentCheckBoxes[armorIndex][partIndex][overlay];
 					if (checkBox == null)
 						continue;
-					
-					checkBox.visible = i == selectedTabIndex;
-					if (i == selectedTabIndex)
-					{
-						ModelPartConcealer modelPartConcealer = ModelPartConcealer.loadFromNBT(nbt);
-						checkBox.selected = modelPartConcealer != null && modelPartConcealer.contains(getModelMovingPart(j), k == 1);
-					}
+					checkBox.visible = armorIndex == selectedTabIndex;
+					if (checkBox.visible)
+						checkBox.selected = concealer != null
+								&& concealer.contains(getModelMovingPart(partIndex), overlay == 1);
 				}
-			}
 		}
 		BitToolSettingsHelper.setArmorTabIndex(selectedTabIndex);
 		BitToolSettingsHelper.setArmorSetTabIndex(indexArmorSet);
-		boolean preSelected = BitToolSettingsHelper.getArmorPixelTranslation();
-		buttonScalePixel.selected = preSelected;
-		buttonScaleMeter.selected = !preSelected;
+		boolean pixels = BitToolSettingsHelper.getArmorPixelTranslation();
+		buttonScalePixel.selected = pixels;
+		buttonScaleMeter.selected = !pixels;
 		boolean followCursor = BitToolSettingsHelper.getArmorLookAtCursor();
 		buttonPlayerFollowCursor.selected = followCursor;
 		buttonPlayerRotate.selected = !followCursor;
-		boolean on = BitToolSettingsHelper.getArmorFullIllumination();
-		buttonFullIlluminationOn.selected = on;
-		buttonFullIlluminationOff.selected = !on;
-		String suffix = (buttonGlItems.selected ? "the selected item" : "the global " + (buttonGlPre.selected ? "pre" : "post") + "-operations list");
-		buttonGlAdd.setHoverText("Add Gl operation to " + suffix);
+		boolean fullBright = BitToolSettingsHelper.getArmorFullIllumination();
+		buttonFullIlluminationOn.selected = fullBright;
+		buttonFullIlluminationOff.selected = !fullBright;
+		String suffix = buttonGlItems.selected ? "the selected item"
+				: "the global " + (buttonGlPre.selected ? "pre" : "post") + "-operations list";
+		buttonGlAdd.setHoverText("Add GL operation to " + suffix);
 		buttonGlDelete.setHoverText("Remove GL operation from " + suffix);
-		buttonScale.displayString = ItemChiseledArmor.SCALE_TITLES[getArmorScale()];
-		String text = "Add item";
-		if (!buttonScale.displayString.equals("1:1"))
-			text += " at " + buttonScale.displayString + " scale";
-		
-		buttonItemAdd.setHoverText(text);
+		buttonScale.setMessage(Component.literal(ItemChiseledArmor.SCALE_TITLES[getArmorScale()]));
+		String scaleText = buttonScale.getMessage().getString();
+		buttonItemAdd.setHoverText("Add item"
+				+ (scaleText.equals("1:1") ? "" : " at " + scaleText + " scale"));
+
+		GuiListArmorItem armorList = getSelectedGuiListArmorItem();
+		GuiListGlOperation<?> operationList = getSelectedGuiListGlOperation();
+		int operationIndex = operationList.getSelectListEntryIndex();
+		buttonItemDelete.active = armorList.size() > 0;
+		buttonGlAdd.active = !buttonGlItems.selected || armorList.size() > 0;
+		buttonGlDelete.active = operationList.size() > 0;
+		buttonGlMoveUp.active = operationIndex > 0;
+		buttonGlMoveDown.active =
+				operationIndex >= 0 && operationIndex < operationList.size() - 1;
 	}
 
 	private ModelMovingPart getModelMovingPart(int subTabIndex)
 	{
-		return getArmorItem(ArmorType.values()[selectedTabIndex]).MOVING_PARTS[subTabIndex].getModelMovingPart();
+		return getArmorItem(ArmorType.values()[selectedTabIndex])
+				.MOVING_PARTS[subTabIndex].getModelMovingPart();
 	}
-	
-	private static enum GlOperationListType
+
+	ItemStack getCarriedStack()
 	{
-		ARMOR_ITEM, GLOBAL_PRE, GLOBAL_POST;
+		return menu.getCarried();
 	}
-	
+
+	void setCarriedStack(ItemStack stack)
+	{
+		menu.setCarried(stack);
+		PacketRegistration.sendToServer(new PacketCursorStack(stack));
+	}
+
+	boolean isCreative()
+	{
+		return minecraft.player != null && minecraft.player.getAbilities().instabuild;
+	}
+
+	private boolean hideAddGlButtons()
+	{
+		boolean hidden = buttonAddRotation.visible || buttonAddTranslation.visible || buttonAddScale.visible;
+		buttonAddRotation.visible = buttonAddTranslation.visible = buttonAddScale.visible = false;
+		return hidden;
+	}
+
+	@Override
+	protected void containerTick()
+	{
+		if (minecraft.player == null || !menu.stillValid(minecraft.player))
+		{
+			onClose();
+			return;
+		}
+		if (selectedTabIndex >= 0)
+			getSelectedGuiListGlOperation().tickEntries();
+		super.containerTick();
+	}
+
+	private enum GlOperationListType
+	{
+		ARMOR_ITEM,
+		GLOBAL_PRE,
+		GLOBAL_POST
+	}
 }

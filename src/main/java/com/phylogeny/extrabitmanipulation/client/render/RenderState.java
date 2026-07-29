@@ -1,394 +1,122 @@
 package com.phylogeny.extrabitmanipulation.client.render;
 
-import java.util.List;
-
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BlockModelShapes;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.EntityRenderer;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.IBakedModel;
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
-import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.client.renderer.texture.TextureMap;
-import net.minecraft.client.renderer.texture.TextureUtil;
-import net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.crash.CrashReport;
-import net.minecraft.crash.CrashReportCategory;
-import net.minecraft.crash.ICrashReportDetail;
-import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ReportedException;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.client.ForgeHooksClient;
-import net.minecraftforge.client.model.pipeline.LightUtil;
-
-import org.lwjgl.opengl.GL11;
-
 import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+import com.phylogeny.extrabitmanipulation.mixin.client.GuiRenderStateAccessor;
+import com.phylogeny.extrabitmanipulation.mixin.client.ItemStackRenderStateAccessor;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.resources.model.cuboid.ItemTransform;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import org.joml.Matrix3x2f;
+import org.joml.Vector3f;
 
-public class RenderState
+/**
+ * Extracts a block/item preview into the 26.2 GUI render state.
+ *
+ * <p>The old implementation rendered baked quads immediately with OpenGL. Item model extraction
+ * now already handles ordinary baked models, special renderers, tints and foil layers, so this
+ * adapter only applies the legacy preview rotation/scale and submits a {@link GuiItemRenderState}.
+ */
+@Environment(EnvType.CLIENT)
+public final class RenderState
 {
-	private static final ResourceLocation RES_ITEM_GLINT = new ResourceLocation("textures/misc/enchanted_item_glint.png");
-	
-	public static void renderStateIntoGUI(final IBlockState state, int x, int y)
+	private RenderState() {}
+
+	public static void renderStateIntoGUI(GuiGraphicsExtractor graphics, BlockState state, int x, int y)
 	{
-		BlockModelShapes blockModelShapes = ClientHelper.getBlockModelShapes();
-		IBakedModel model = blockModelShapes.getModelForState(state);
-		boolean emptyModel;
-		try
-		{
-			boolean missingModel = isMissingModel(blockModelShapes, model);
-			emptyModel = missingModel || model.getQuads(state, null, 0L).isEmpty();
-			if (!missingModel && emptyModel)
-			{
-				for (EnumFacing enumfacing : EnumFacing.values())
-				{
-					if (!model.getQuads(state, enumfacing, 0L).isEmpty())
-					{
-						emptyModel = false;
-						break;
-					}
-				}
-			}
-		}
-		catch (Exception e)
-		{
-			emptyModel = true;
-		}
-		Block block = state.getBlock();
-		ItemStack stack = new ItemStack(block, 1, block.getMetaFromState(state));
-		if (isNullItem(block, stack))
-			stack = ItemStack.EMPTY;
-		
-		boolean isVanillaChest = block == Blocks.CHEST || block == Blocks.ENDER_CHEST || block == Blocks.TRAPPED_CHEST;
-		if (!stack.isEmpty() && emptyModel)
-		{
-			model = getItemModelWithOverrides(stack);
-			if (!isVanillaChest && isMissingModel(blockModelShapes, model))
-			{
-				stack = new ItemStack(block);
-				if (isNullItem(block, stack))
-					stack = ItemStack.EMPTY;
-				
-				if (!stack.isEmpty())
-					model = getItemModelWithOverrides(stack);
-			}
-		}
-		boolean renderAsTileEntity = !stack.isEmpty() && (model.isBuiltInRenderer() || isVanillaChest);
-		try
-		{
-			renderStateModelIntoGUI(state, model, stack, renderAsTileEntity, x, y, 0, 0, -1);
-		}
-		catch (Throwable throwable)
-		{
-			CrashReport crashreport = CrashReport.makeCrashReport(throwable, "Rendering block state in " + Reference.MOD_ID + " bit mapping GUI");
-			CrashReportCategory crashreportcategory = crashreport.makeCategory("Block state being rendered");
-			crashreportcategory.addDetail("Block State", new ICrashReportDetail<String>()
-			{
-				@Override
-				public String call() throws Exception
-				{
-					return String.valueOf(state);
-				}
-			});
-			if (!stack.isEmpty())
-			{
-				final ItemStack stack2 = stack.copy();
-				crashreportcategory.addDetail("State's Item Type", new ICrashReportDetail<String>()
-				{
-					@Override
-					public String call() throws Exception
-					{
-						return String.valueOf(stack2.getItem());
-					}
-				});
-				crashreportcategory.addDetail("State's Item Aux", new ICrashReportDetail<String>()
-				{
-					@Override
-					public String call() throws Exception
-					{
-						return String.valueOf(stack2.getMetadata());
-					}
-				});
-				crashreportcategory.addDetail("State's Item NBT", new ICrashReportDetail<String>()
-				{
-					@Override
-					public String call() throws Exception
-					{
-						return String.valueOf(stack2.getTagCompound());
-					}
-				});
-				crashreportcategory.addDetail("State's Item Foil", new ICrashReportDetail<String>()
-				{
-					@Override
-					public String call() throws Exception
-					{
-						return String.valueOf(stack2.hasEffect());
-					}
-				});
-			}
-			throw new ReportedException(crashreport);
-		}
+		renderItemIntoGUI(graphics, new ItemStack(state.getBlock()), x, y, 0.0F, 0.0F, -1.0F);
 	}
-	
-	public static IBakedModel getItemModelWithOverrides(ItemStack stack)
+
+	/** Legacy call shape for screens that append directly to Minecraft's active GUI state. */
+	public static void renderStateIntoGUI(BlockState state, int x, int y)
 	{
-		return ClientHelper.getRenderItem().getItemModelWithOverrides(stack, null, ClientHelper.getPlayer());
+		renderItemIntoGUI(new ItemStack(state.getBlock()), x, y, 0.0F, 0.0F, -1.0F);
 	}
-	
-	private static boolean isNullItem(final Block block, ItemStack stack)
+
+	public static TrackingItemStackRenderState getItemModelWithOverrides(ItemStack stack)
 	{
-		return stack.getItem() == null || block == Blocks.STANDING_BANNER || block == Blocks.BARRIER;
+		TrackingItemStackRenderState renderState = new TrackingItemStackRenderState();
+		Minecraft minecraft = Minecraft.getInstance();
+		ClientHelper.getItemModelResolver().updateForTopItem(renderState, stack,
+				ItemDisplayContext.NONE, minecraft.level, minecraft.player, 0);
+		return renderState;
 	}
-	
-	private static boolean isMissingModel(BlockModelShapes blockModelShapes, IBakedModel model)
+
+	public static void renderStateModelIntoGUI(GuiGraphicsExtractor graphics, BlockState state,
+			ItemStack stack, boolean renderAsSpecialModel, int x, int y,
+			float angleX, float angleY, float scale)
 	{
-		return model.equals(blockModelShapes.getModelManager().getMissingModel());
+		ItemStack preview = stack.isEmpty() ? new ItemStack(state.getBlock()) : stack;
+		renderItemIntoGUI(graphics, preview, x, y, angleX, angleY, scale);
 	}
-	
-	public static void renderStateModelIntoGUI(IBlockState state, IBakedModel model, ItemStack stack,
-			boolean renderAsTileEntity, int x, int y, float angleX, float angleY, float scale)
+
+	public static void renderStateModelIntoGUI(BlockState state, ItemStack stack,
+			boolean renderAsSpecialModel, int x, int y, float angleX, float angleY, float scale)
 	{
-		renderStateModelIntoGUI(state, model, stack, 1.0F, false, renderAsTileEntity, x, y, angleX, angleY, scale);
+		ItemStack preview = stack.isEmpty() ? new ItemStack(state.getBlock()) : stack;
+		renderItemIntoGUI(preview, x, y, angleX, angleY, scale);
 	}
-	
-	public static void renderStateModelIntoGUI(IBlockState state, IBakedModel model, ItemStack stack, float alphaMultiplier,
-			boolean transformFroGui, boolean renderAsTileEntity, int x, int y, float angleX, float angleY, float scale)
+
+	public static void renderItemIntoGUI(GuiGraphicsExtractor graphics, ItemStack stack,
+			int x, int y, float angleX, float angleY, float scale)
 	{
-		TextureManager textureManager = Minecraft.getMinecraft().getTextureManager();
-		GlStateManager.pushMatrix();
-		textureManager.bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
-		textureManager.getTexture(TextureMap.LOCATION_BLOCKS_TEXTURE).setBlurMipmap(false, false);
-		GlStateManager.enableRescaleNormal();
-		GlStateManager.enableAlpha();
-		GlStateManager.alphaFunc(516, 0.1F);
-		GlStateManager.enableBlend();
-		GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-		setupGuiTransform(x, y, model);
-		if (transformFroGui)
-			model = ForgeHooksClient.handleCameraTransforms(model, ItemCameraTransforms.TransformType.GUI, false);
-		
-		renderState(state, model, stack, alphaMultiplier, renderAsTileEntity, angleX, angleY, scale);
-		GlStateManager.disableRescaleNormal();
-		GlStateManager.disableLighting();
-		GlStateManager.popMatrix();
-		textureManager.bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
-		textureManager.getTexture(TextureMap.LOCATION_BLOCKS_TEXTURE).restoreLastBlurMipmap();
+		TrackingItemStackRenderState renderState = prepare(stack, angleX, angleY, scale);
+		if (renderState.isEmpty())
+			return;
+
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x + 8.0F, y + 8.0F);
+		graphics.guiRenderState.addItem(new GuiItemRenderState(new Matrix3x2f(graphics.pose()),
+				renderState, -8, -8, graphics.scissorStack.peek()));
+		graphics.pose().popMatrix();
 	}
-	
-	public static void renderState(IBlockState state, IBakedModel model, ItemStack stack,
-			float alphaMultiplier, boolean renderAsTileEntity, float angleX, float angleY, float scale)
+
+	/** Legacy immediate-style adapter backed by the active extracted GUI state. */
+	public static void renderItemIntoGUI(ItemStack stack, int x, int y,
+			float angleX, float angleY, float scale)
 	{
-		boolean autoScale = scale < 0;
-		if (autoScale)
-			scale = 1;
-		
-		GlStateManager.pushMatrix();
-		if (autoScale)
-		{
-			try
-			{
-				int size;
-				int[] data;
-				float x, y, z;
-				float minX = Float.POSITIVE_INFINITY;
-				float minY = Float.POSITIVE_INFINITY;
-				float minZ = Float.POSITIVE_INFINITY;
-				float maxX = Float.NEGATIVE_INFINITY;
-				float maxY = Float.NEGATIVE_INFINITY;
-				float maxZ = Float.NEGATIVE_INFINITY;
-				for (BakedQuad quad : model.getQuads(state, null, 0L))
-				{
-					size = quad.getFormat().getIntegerSize();
-					data = quad.getVertexData();
-					for(int i = 0; i < 4; i++)
-					{
-						int index = size * i;
-						x = Float.intBitsToFloat(data[index]);
-						if (x < minX)
-							minX = x;
-						
-						if (x > maxX)
-							maxX = x;
-						
-						y = Float.intBitsToFloat(data[index + 1]);
-						if (y < minY)
-							minY = y;
-						
-						if (y > maxY)
-							maxY = y;
-						
-						z = Float.intBitsToFloat(data[index + 2]);
-						if (z < minZ)
-							minZ = z;
-						
-						if (z > maxZ)
-							maxZ = z;
-					}
-				}
-				for (EnumFacing enumfacing : EnumFacing.values())
-				{
-					for (BakedQuad quad : model.getQuads(state, enumfacing, 0L))
-					{
-						size = quad.getFormat().getIntegerSize();
-						data = quad.getVertexData();
-						for(int i = 0; i < 4; i++)
-						{
-							int index = size * i;
-							x = Float.intBitsToFloat(data[index]);
-							if (x < minX)
-								minX = x;
-							
-							if (x > maxX)
-								maxX = x;
-							
-							y = Float.intBitsToFloat(data[index + 1]);
-							if (y < minY)
-								minY = y;
-							
-							if (y > maxY)
-								maxY = y;
-							
-							z = Float.intBitsToFloat(data[index + 2]);
-							if (z < minZ)
-								minZ = z;
-							
-							if (z > maxZ)
-								maxZ = z;
-						}
-					}
-				}
-				scale = 1 / Math.max(1.0F, Math.max(maxX - minX, Math.max(maxY - minY, maxZ - minZ)));
-			}
-			catch (Exception e) {}
-			scale *= 0.65F;
-		}
-		GlStateManager.scale(scale, scale, scale);
-		GlStateManager.rotate(angleX, 1, 0, 0);
-		GlStateManager.rotate(angleY, 0, 1, 0);
-		
-		if (renderAsTileEntity)
-		{
-			if (autoScale)
-			{
-				GlStateManager.rotate(45, 0, 1, 0);
-				GlStateManager.rotate(30, 1, 0, 1);
-			}
-			GlStateManager.translate(-0.5F, -0.5F, -0.5F);
-			GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-			GlStateManager.enableRescaleNormal();
-			TileEntityItemStackRenderer.instance.renderByItem(stack);
-		}
-		else
-		{
-			if (autoScale)
-			{
-				GlStateManager.rotate(225, 0, 1, 0);
-				GlStateManager.rotate(30, -1, 0, -1);
-			}
-			GlStateManager.translate(-0.5F, -0.5F, -0.5F);
-			renderModel(state, model, -1, alphaMultiplier, stack);
-			if (stack.hasEffect())
-				renderEffect(state, model);
-		}
-		GlStateManager.popMatrix();
+		TrackingItemStackRenderState renderState = prepare(stack, angleX, angleY, scale);
+		if (renderState.isEmpty())
+			return;
+
+		Matrix3x2f pose = new Matrix3x2f().translate(x + 8.0F, y + 8.0F);
+		guiRenderState().addItem(new GuiItemRenderState(pose, renderState, -8, -8, null));
 	}
-	
-	private static void setupGuiTransform(int x, int y, IBakedModel model)
+
+	private static TrackingItemStackRenderState prepare(ItemStack stack,
+			float angleX, float angleY, float requestedScale)
 	{
-		GlStateManager.translate(x + 6, y + 2, 100.0F + ClientHelper.getRenderItem().zLevel + 400);
-		GlStateManager.translate(8.0F, 8.0F, 0.0F);
-		GlStateManager.scale(1.0F, -1.0F, 1.0F);
-		GlStateManager.scale(16.0F, 16.0F, 16.0F);
-		if (model.isGui3d())
-		{
-			GlStateManager.enableLighting();
-		}
-		else
-		{
-			GlStateManager.disableLighting();
-		}
+		TrackingItemStackRenderState renderState = getItemModelWithOverrides(stack);
+		if (renderState.isEmpty())
+			return renderState;
+
+		float scale = requestedScale < 0.0F ? automaticScale(renderState) : requestedScale;
+		ItemTransform transform = new ItemTransform(new Vector3f(angleX, angleY, 0.0F),
+				new Vector3f(), new Vector3f(scale));
+		ItemStackRenderStateAccessor accessor = (ItemStackRenderStateAccessor) (Object) renderState;
+		for (int layer = 0; layer < accessor.extrabitmanipulation$getActiveLayerCount(); layer++)
+			accessor.extrabitmanipulation$getLayers()[layer].setItemTransform(transform);
+		return renderState;
 	}
-	
-	private static void renderModel(IBlockState state, IBakedModel model, int color, float alphaMultiplier, ItemStack stack)
+
+	private static float automaticScale(TrackingItemStackRenderState renderState)
 	{
-		Tessellator tessellator = Tessellator.getInstance();
-		BufferBuilder buffer = tessellator.getBuffer();
-		buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.ITEM);
-		try
-		{
-			for (EnumFacing enumfacing : EnumFacing.values())
-				renderQuads(buffer, model.getQuads(state, enumfacing, 0L), color, alphaMultiplier, stack);
-			
-			renderQuads(buffer, model.getQuads(state, null, 0L), color, alphaMultiplier, stack);
-		}
-		catch (Exception e) {}
-		finally
-		{
-			tessellator.draw();
-		}
+		AABB bounds = renderState.getModelBoundingBox();
+		double size = Math.max(bounds.getXsize(), Math.max(bounds.getYsize(), bounds.getZsize()));
+		return size > 0.0D && Double.isFinite(size) ? (float) Math.min(1.0D, 1.0D / size) : 1.0F;
 	}
-	
-	private static void renderEffect(IBlockState state, IBakedModel model)
+
+	private static GuiRenderState guiRenderState()
 	{
-		GlStateManager.depthMask(false);
-		GlStateManager.depthFunc(514);
-		GlStateManager.disableLighting();
-		GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_COLOR, GlStateManager.DestFactor.ONE);
-		ClientHelper.bindTexture(RES_ITEM_GLINT);
-		GlStateManager.matrixMode(5890);
-		GlStateManager.pushMatrix();
-		GlStateManager.scale(8.0F, 8.0F, 8.0F);
-		float f = Minecraft.getSystemTime() % 3000L / 3000.0F / 8.0F;
-		GlStateManager.translate(f, 0.0F, 0.0F);
-		GlStateManager.rotate(-50.0F, 0.0F, 0.0F, 1.0F);
-		renderModel(state, model, -8372020, 1.0F, null);
-		GlStateManager.popMatrix();
-		GlStateManager.pushMatrix();
-		GlStateManager.scale(8.0F, 8.0F, 8.0F);
-		float f1 = Minecraft.getSystemTime() % 4873L / 4873.0F / 8.0F;
-		GlStateManager.translate(-f1, 0.0F, 0.0F);
-		GlStateManager.rotate(10.0F, 0.0F, 0.0F, 1.0F);
-		renderModel(state, model, -8372020, 1.0F, null);
-		GlStateManager.popMatrix();
-		GlStateManager.matrixMode(5888);
-		GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-		GlStateManager.enableLighting();
-		GlStateManager.depthFunc(515);
-		GlStateManager.depthMask(true);
-		ClientHelper.bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
+		return ((GuiRenderStateAccessor) Minecraft.getInstance().gui)
+				.extrabitmanipulation$getGuiRenderState();
 	}
-	
-	private static void renderQuads(BufferBuilder buffer, List<BakedQuad> quads, int color, float alphaMultiplier, ItemStack stack)
-	{
-		boolean flag = color == -1 && !stack.isEmpty();
-		int i = 0;
-		for (int j = quads.size(); i < j; ++i)
-		{
-			BakedQuad quad = quads.get(i);
-			int colorQuad = color;
-			if (flag && quad.hasTintIndex())
-			{
-				colorQuad = Minecraft.getMinecraft().getItemColors().getColorFromItemstack(stack, quad.getTintIndex());
-				if (EntityRenderer.anaglyphEnable)
-					colorQuad = TextureUtil.anaglyphColor(colorQuad);
-				
-				colorQuad = colorQuad | -16777216;
-			}
-			if (alphaMultiplier < 1)
-				colorQuad = (((int) ((color == -1 ? 255 : colorQuad >> 24) * alphaMultiplier)) << 24) | (colorQuad & 0x00ffffff);
-			
-			LightUtil.renderQuadColor(buffer, quad, colorQuad);
-		}
-	}
-	
 }

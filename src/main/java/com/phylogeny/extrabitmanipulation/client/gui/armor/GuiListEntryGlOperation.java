@@ -1,338 +1,351 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import javax.annotation.Nullable;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.GuiTextField;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.StringUtils;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.text.TextFormatting;
-import net.minecraftforge.fml.client.config.GuiButtonExt;
-import net.minecraftforge.fml.client.config.GuiUtils;
-
-import org.lwjgl.input.Keyboard;
-
-import com.google.common.base.Predicate;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.armor.GlOperation;
 import com.phylogeny.extrabitmanipulation.armor.GlOperation.GlOperationType;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.client.GuiHelper;
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonBase;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
 import com.phylogeny.extrabitmanipulation.reference.Utility;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
-public class GuiListEntryGlOperation<L> extends GuiListEntryChiseledArmor<GlOperation>
+public final class GuiListEntryGlOperation extends GuiListEntryChiseledArmor<GlOperation>
 {
-	private static final ResourceLocation TEXTURE_ROTATION = new ResourceLocation(Reference.MOD_ID, "textures/guis/rotation.png");
-	private static final ResourceLocation TEXTURE_TRANSLATION = new ResourceLocation(Reference.MOD_ID, "textures/guis/translation.png");
-	private static final ResourceLocation TEXTURE_SCALE = new ResourceLocation(Reference.MOD_ID, "textures/guis/scale.png");
-	private static int scaleFactor;
-	private List<GuiTextField> dataFields = new ArrayList<GuiTextField>();
-	private GuiButtonExt buttonPlus, buttonMinus;
-	private ResourceLocation textureIcon;
+	private static final Identifier TEXTURE_ROTATION =
+			ExtraBitManipulation.id("textures/guis/rotation.png");
+	private static final Identifier TEXTURE_TRANSLATION =
+			ExtraBitManipulation.id("textures/guis/translation.png");
+	private static final Identifier TEXTURE_SCALE =
+			ExtraBitManipulation.id("textures/guis/scale.png");
+	private final List<EditBox> dataFields = new ArrayList<>();
+	private final Button buttonPlus;
+	private final Button buttonMinus;
+	private final Identifier textureIcon;
 	private boolean iconHovered;
-	private int index;
-	private final Predicate<String> numberFilter = new Predicate<String>()
+	private boolean changingText;
+	private int focusedField = -1;
+
+	public GuiListEntryGlOperation(GuiListChiseledArmor<GlOperation> list, GlOperation operation)
 	{
-		@SuppressWarnings("null")
-		@Override
-		public boolean apply(@Nullable String text)
+		super(list, operation);
+		int fieldCount = operation.getType() == GlOperationType.ROTATION ? 4 : 3;
+		for (int fieldIndex = 0; fieldIndex < fieldCount; fieldIndex++)
 		{
-			if (StringUtils.isNullOrEmpty(text) || text.equals("-"))
-				return true;
-			
-			try
-			{
-				Float.parseFloat(text);
-				return true;
-			}
-			catch (NumberFormatException e)
-			{
-				return false;
-			}
-		}
-		
-		@Override
-		public boolean equals(@Nullable Object object)
-		{
-			return super.equals(object);
-		}
-	};
-	
-	public GuiListEntryGlOperation(GuiListChiseledArmor<GlOperation> listChiseledArmor, GlOperation entryObject, int index)
-	{
-		super(listChiseledArmor, entryObject);
-		int len = entryObject.getType() == GlOperationType.ROTATION ? 4 : 3;
-		for (int i = 0; i < len; i++)
-		{
-			float data = (i == 0 ? entryObject.getX() : (i == 1 ? entryObject.getY() : (i == 2 ? entryObject.getZ() : entryObject.getAngle())));
-			if (entryObject.getType() == GlOperationType.TRANSLATION && i < 3 && listChiseledArmor.guiChiseledArmor.scalePixel())
+			float data = component(fieldIndex);
+			if (operation.getType() == GlOperationType.TRANSLATION && fieldIndex < 3
+					&& list.guiChiseledArmor.scalePixel())
 				data /= Utility.PIXEL_F;
-			
-			dataFields.add(createDataField(listChiseledArmor, 20 + i * 45, i == 3 ? 21 : 35, getDataFieldString(data)));
+			dataFields.add(createDataField(fieldIndex, fieldIndex == 3 ? 21 : 35,
+					getDataFieldString(data)));
 		}
-		buttonPlus = createPlusMinusButton(listChiseledArmor, 184, "+");
-		buttonMinus = createPlusMinusButton(listChiseledArmor, 198, "-");
-		switch (entryObject.getType())
+		buttonPlus = Button.builder(Component.literal("+"), ignored -> stepFocusedField(1.0F))
+				.bounds(0, 0, 12, 12).build();
+		buttonMinus = Button.builder(Component.literal("-"), ignored -> stepFocusedField(-1.0F))
+				.bounds(0, 0, 12, 12).build();
+		textureIcon = switch (operation.getType())
 		{
-			case ROTATION:		textureIcon = TEXTURE_ROTATION;
-								break;
-			case TRANSLATION:	textureIcon = TEXTURE_TRANSLATION;
-								break;
-			case SCALE:			textureIcon = TEXTURE_SCALE;
-		}
-		this.index = index;
-		scaleFactor = GuiHelper.getScaleFactor();
+			case ROTATION -> TEXTURE_ROTATION;
+			case TRANSLATION -> TEXTURE_TRANSLATION;
+			case SCALE -> TEXTURE_SCALE;
+		};
 	}
-	
-	public boolean fieldIsFocused()
+
+	private EditBox createDataField(int fieldIndex, int width, String text)
 	{
-		for (GuiTextField field : dataFields)
+		EditBox field = new EditBox(minecraft.font, 0, 0, width, 9, Component.empty());
+		field.setBordered(false);
+		field.setTextColor(0xFFFFFFFF);
+		field.setValue(text);
+		field.setHighlightPos(0);
+		field.setResponder(ignored ->
 		{
-			if (field.isFocused())
-				return true;
-		}
-		return false;
-	}
-	
-	private String getDataFieldString(float data)
-	{
-		return "" + (data == (int) data ? Integer.toString((int) data) : Float.toString(data));
-	}
-	
-	private GuiButtonExt createPlusMinusButton( GuiListChiseledArmor<GlOperation> listChiseledArmor, int offsetX, String text)
-	{
-		return new GuiButtonExt(0, listChiseledArmor.left + offsetX, 0, 12, 12, text);
-	}
-	
-	private GuiTextField createDataField(GuiListChiseledArmor<GlOperation> listChiseledArmor, int offsetX, int width, String text)
-	{
-		GuiTextField field = new GuiTextField(6, mc.fontRenderer, listChiseledArmor.left + offsetX, 0, width, 9);
-		field.setValidator(numberFilter);
-		field.setEnableBackgroundDrawing(false);
-		field.setTextColor(-1);
-		field.setText(text);
-		field.setCursorPositionZero();
+			if (!changingText)
+				changeData(field, fieldIndex, false);
+		});
 		return field;
 	}
-	
-	public void formatDataFields(int mouseX, int mouseY)
+
+	public boolean fieldIsFocused()
 	{
-		for (int i = 0; i < dataFields.size(); i++)
+		return focusedField >= 0 && focusedField < dataFields.size()
+				&& dataFields.get(focusedField).isFocused();
+	}
+
+	private static String getDataFieldString(float data)
+	{
+		return data == (int) data ? Integer.toString((int) data) : Float.toString(data);
+	}
+
+	public void formatDataFields(double mouseX, double mouseY)
+	{
+		boolean overStepButton = buttonPlus.isMouseOver(mouseX, mouseY)
+				|| buttonMinus.isMouseOver(mouseX, mouseY);
+		for (int fieldIndex = 0; fieldIndex < dataFields.size(); fieldIndex++)
 		{
-			GuiTextField field = dataFields.get(i);
-			changeData(field, i, field.getText(), true);
-			if (!buttonPlus.isMouseOver() && !buttonMinus.isMouseOver() && (mouseX < field.x || mouseX > field.x + field.width
-					|| mouseY < field.y || mouseY > field.y + field.height))
+			EditBox field = dataFields.get(fieldIndex);
+			changeData(field, fieldIndex, true);
+			if (!overStepButton && !field.isMouseOver(mouseX, mouseY))
 				field.setFocused(false);
 		}
+		if (!fieldIsFocused())
+			focusedField = -1;
 	}
-	
+
 	@Override
-	public void keyTyped(char typedChar, int keyCode)
+	public boolean keyPressed(KeyEvent event)
 	{
-		boolean enterPressed = keyCode == Keyboard.KEY_RETURN;
-		for (int i = 0; i < dataFields.size(); i++)
+		if (event.isConfirmation())
 		{
-			GuiTextField field = dataFields.get(i);
-			String textInitial = field.getText();
-			if (enterPressed || field.textboxKeyTyped(typedChar, keyCode))
+			for (int fieldIndex = 0; fieldIndex < dataFields.size(); fieldIndex++)
 			{
-				if (field.isFocused() && keyCode != Keyboard.KEY_LEFT && keyCode != Keyboard.KEY_RIGHT
-						&& !GuiScreen.isKeyComboCtrlA(keyCode) && !GuiScreen.isKeyComboCtrlC(keyCode))
-					changeData(field, i, textInitial, enterPressed);
-				
-				if (enterPressed)
-					field.setFocused(false);
+				changeData(dataFields.get(fieldIndex), fieldIndex, true);
+				dataFields.get(fieldIndex).setFocused(false);
 			}
+			focusedField = -1;
+			return true;
 		}
+		return fieldIsFocused() && editFocusedField(() -> dataFields.get(focusedField).keyPressed(event));
 	}
-	
-	private void changeData(GuiTextField field, int index, String textInitial, boolean changeText)
+
+	@Override
+	public boolean charTyped(CharacterEvent event)
 	{
-		float data = 0;
+		return fieldIsFocused() && editFocusedField(() -> dataFields.get(focusedField).charTyped(event));
+	}
+
+	private boolean editFocusedField(BooleanSupplier edit)
+	{
+		EditBox field = dataFields.get(focusedField);
+		String previousText = field.getValue();
+		int previousCursor = field.getCursorPosition();
+		changingText = true;
+		boolean handled = edit.getAsBoolean();
+		boolean valid = isValidNumber(field.getValue());
+		if (!valid)
+		{
+			field.setValue(previousText);
+			field.setCursorPosition(Math.min(previousCursor, previousText.length()));
+		}
+		changingText = false;
+		if (handled && valid)
+			changeData(field, focusedField, false);
+		return handled;
+	}
+
+	private static boolean isValidNumber(String text)
+	{
+		if (text.isEmpty() || text.equals("-"))
+			return true;
 		try
 		{
-			data = Float.parseFloat(field.getText());
+			return Float.isFinite(Float.parseFloat(text));
 		}
-		catch (NumberFormatException e) {}
-		int pos = field.getCursorPosition();
-		if (changeText)
+		catch (NumberFormatException ignored)
 		{
-			if (index == 3)
-				data %= 360;
-			
-			field.setText(getDataFieldString(data));
+			return false;
 		}
-		field.setCursorPosition(pos);
-		if (index == 3)
-			data %= 360;
-		
-		if (entryObject.getType() == GlOperationType.TRANSLATION && index < 3 && listChiseledArmor.guiChiseledArmor.scalePixel())
-			data *= Utility.PIXEL_F;
-		
-		switch (index)
+	}
+
+	private void changeData(EditBox field, int fieldIndex, boolean normalize)
+	{
+		float displayValue = parse(field.getValue());
+		if (fieldIndex == 3)
+			displayValue %= 360.0F;
+		if (normalize)
 		{
-			case 0:	entryObject.setX(data);
-					break;
-			case 1:	entryObject.setY(data);
-					break;
-			case 2:	entryObject.setZ(data);
-					break;
-			case 3:	entryObject.setAngle(data);
+			int cursor = field.getCursorPosition();
+			changingText = true;
+			field.setValue(getDataFieldString(displayValue));
+			field.setCursorPosition(Math.min(cursor, field.getValue().length()));
+			changingText = false;
 		}
-		if (!textInitial.equals(field.getText()))
+
+		float storedValue = displayValue;
+		if (entryObject.getType() == GlOperationType.TRANSLATION && fieldIndex < 3
+				&& listChiseledArmor.guiChiseledArmor.scalePixel())
+			storedValue *= Utility.PIXEL_F;
+		float previous = component(fieldIndex);
+		setComponent(fieldIndex, storedValue);
+		if (Float.compare(previous, storedValue) != 0)
 			listChiseledArmor.guiChiseledArmor.setGlOperationListData(-1, false);
 	}
-	
-	@Override
-	public void updateScreen(boolean isSelected)
+
+	private static float parse(String text)
 	{
-		int y = -MathHelper.clamp(listChiseledArmor.getAmountScrolled(), 0, listChiseledArmor.getMaxScroll())
-				+ listChiseledArmor.slotHeight * index + listChiseledArmor.headerPadding + listChiseledArmor.top + 5;
-		for (GuiTextField field : dataFields)
+		try
 		{
-			if (isSelected)
-				field.updateCursorCounter();
-			else
+			float value = Float.parseFloat(text);
+			return Float.isFinite(value) ? value : 0.0F;
+		}
+		catch (NumberFormatException ignored)
+		{
+			return 0.0F;
+		}
+	}
+
+	private float component(int fieldIndex)
+	{
+		return switch (fieldIndex)
+		{
+			case 0 -> entryObject.getX();
+			case 1 -> entryObject.getY();
+			case 2 -> entryObject.getZ();
+			default -> entryObject.getAngle();
+		};
+	}
+
+	private void setComponent(int fieldIndex, float value)
+	{
+		switch (fieldIndex)
+		{
+			case 0 -> entryObject.setX(value);
+			case 1 -> entryObject.setY(value);
+			case 2 -> entryObject.setZ(value);
+			case 3 -> entryObject.setAngle(value);
+			default -> throw new IllegalArgumentException("Unknown GL component " + fieldIndex);
+		}
+	}
+
+	public void tick(boolean selected)
+	{
+		if (!selected)
+		{
+			for (EditBox field : dataFields)
 				field.setFocused(false);
-			
-			field.y = y;
+			focusedField = -1;
 		}
-		buttonPlus.y = buttonMinus.y = y - 2;
 	}
-	
+
 	@Override
-	public void drawEntry(int slotIndex, int x, int y, int listWidth, int slotHeight, int mouseX, int mouseY, boolean isSelected, float partialTicks)
+	public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
+			boolean hovered, float partialTick)
 	{
+		positionWidgets();
+		int x = getContentX();
+		int y = getContentY();
 		iconHovered = mouseX > x + 2 && mouseX < x + 16 && mouseY > y + 1 && mouseY < y + 14;
-		ClientHelper.bindTexture(textureIcon);
-		GlStateManager.color(1, 1, 1);
-		GuiButtonBase.drawRect(x + 2, y + 2, x + 15, y + 14, -38400);
-		GlStateManager.color(1, 1, 1);
-		GlStateManager.pushMatrix();
-		double iconX = x + 2;
-		double iconY = y + 2;
-		double iconWidth = 13;
-		double iconHieght = 12;
-		if (scaleFactor == 3)
+		graphics.fill(x + 2, y + 2, x + 15, y + 14, 0xFFFF6A00);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, textureIcon, x + 2, y + 2,
+				0, 0, 13, 12, 13, 12);
+		for (EditBox field : dataFields)
 		{
-			iconWidth *= 2 / 3.0F;
-			iconHieght *= 2 / 3.0F;
-			iconX += 2;
-			iconY += 2;
+			graphics.blit(RenderPipelines.GUI_TEXTURED, GuiChiseledArmor.TEXTURE_GUI,
+					field.getX() - 3, field.getY() - 2, 78, 115,
+					field.getWidth() + 9, field.getHeight() + 3, 512, 512);
+			field.extractRenderState(graphics, mouseX, mouseY, partialTick);
 		}
-		GuiHelper.drawTexturedRect(iconX, iconY, iconX + iconWidth, iconY + iconHieght);
-		GlStateManager.popMatrix();
-		for (GuiTextField field : dataFields)
-		{
-			GuiUtils.drawContinuousTexturedBox(GuiChiseledArmor.TEXTURE_GUI, field.x - 3,
-					field.y - 2, 78, 115, field.width + 9, field.height + 3, 13, 12, 2, 100);
-			field.drawTextBox();
-		}
-		buttonPlus.drawButton(mc, mouseX, mouseY, partialTicks);
-		buttonMinus.drawButton(mc, mouseX, mouseY, partialTicks);
+		buttonPlus.extractRenderState(graphics, mouseX, mouseY, partialTick);
+		buttonMinus.extractRenderState(graphics, mouseX, mouseY, partialTick);
 	}
-	
+
+	private void positionWidgets()
+	{
+		int x = getContentX();
+		int y = getContentY() + 5;
+		for (int fieldIndex = 0; fieldIndex < dataFields.size(); fieldIndex++)
+			dataFields.get(fieldIndex).setPosition(x + 20 + fieldIndex * 45, y);
+		buttonPlus.setPosition(x + 184, y - 2);
+		buttonMinus.setPosition(x + 198, y - 2);
+	}
+
 	@Override
-	public boolean mousePressed(int slotIndex, int mouseX, int mouseY, int mouseEvent, int relativeX, int relativeY)
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick)
 	{
-		float inc = 0.0F;
-		boolean shiftDown = GuiScreen.isShiftKeyDown();
-		if (buttonPlus.isMouseOver() || buttonMinus.isMouseOver())
+		super.mouseClicked(event, doubleClick);
+		positionWidgets();
+		if (buttonPlus.mouseClicked(event, doubleClick) || buttonMinus.mouseClicked(event, doubleClick))
+			return true;
+		for (int fieldIndex = 0; fieldIndex < dataFields.size(); fieldIndex++)
 		{
-			inc = buttonPlus.isMouseOver() ? 1 : -1;
-			if (entryObject.getType() == GlOperationType.TRANSLATION)
+			EditBox field = dataFields.get(fieldIndex);
+			if (!field.mouseClicked(event, doubleClick))
+				continue;
+			focusedField = fieldIndex;
+			if (parse(field.getValue()) == 0.0F)
 			{
-				boolean scalePixel = listChiseledArmor.guiChiseledArmor.scalePixel();
-				if (scalePixel && shiftDown)
-					inc *= 16;
-				
-				if (!scalePixel && !shiftDown)
-					inc *= Utility.PIXEL_F;
+				changingText = true;
+				field.setValue("");
+				changingText = false;
 			}
-			inc = alterIncrementAmount(inc);
-			buttonPlus.playPressSound(mc.getSoundHandler());
+			return true;
 		}
-		for (int i = 0; i < dataFields.size(); i++)
+		return true;
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event)
+	{
+		return buttonPlus.mouseReleased(event) || buttonMinus.mouseReleased(event)
+				|| super.mouseReleased(event);
+	}
+
+	private void stepFocusedField(float increment)
+	{
+		if (!fieldIsFocused())
+			return;
+		boolean shift = keyDown(GLFW.GLFW_KEY_LEFT_SHIFT) || keyDown(GLFW.GLFW_KEY_RIGHT_SHIFT);
+		if (focusedField == 3)
 		{
-			GuiTextField field = dataFields.get(i);
-			if (inc == 0)
-			{
-				field.mouseClicked(mouseX, mouseY, mouseEvent);
-				if (field.isFocused())
-				{
-					float data = 0;
-					try
-					{
-						data = Float.parseFloat(field.getText());
-					}
-					catch (NumberFormatException e) {}
-					if (data == 0)
-						field.setText("");
-					
-					break;
-				}
-			}
-			else if (field.isFocused())
-			{
-				if (i == 3)
-				{
-					inc = buttonPlus.isMouseOver() ? 1 : -1;
-					if (shiftDown)
-						inc *= 90;
-					
-					inc = alterIncrementAmount(inc);
-				}
-				String textInitial = field.getText();
-				try
-				{
-					float data = Float.parseFloat(field.getText()) + inc;
-					if (i == 3)
-						data %= 360;
-					
-					field.setText(getDataFieldString(data));
-				}
-				catch (NumberFormatException e) {}
-				changeData(field, i, textInitial, true);
-				break;
-			}
+			if (shift)
+				increment *= 90.0F;
 		}
-		return super.mousePressed(slotIndex, mouseX, mouseY, mouseEvent, relativeX, relativeY);
+		else if (entryObject.getType() == GlOperationType.TRANSLATION)
+		{
+			boolean pixels = listChiseledArmor.guiChiseledArmor.scalePixel();
+			if (pixels && shift)
+				increment *= 16.0F;
+			else if (!pixels && !shift)
+				increment *= Utility.PIXEL_F;
+		}
+		increment = alterIncrementAmount(increment);
+		EditBox field = dataFields.get(focusedField);
+		float value = parse(field.getValue()) + increment;
+		if (focusedField == 3)
+			value %= 360.0F;
+		changingText = true;
+		field.setValue(getDataFieldString(value));
+		changingText = false;
+		changeData(field, focusedField, true);
 	}
-	
-	private float alterIncrementAmount(float inc)
+
+	private static float alterIncrementAmount(float increment)
 	{
-		if (Minecraft.IS_RUNNING_ON_MAC ? Keyboard.isKeyDown(Keyboard.KEY_LMETA) : Keyboard.isKeyDown(Keyboard.KEY_LCONTROL))
-			inc *= 0.5F;
-		
-		if (Minecraft.IS_RUNNING_ON_MAC ? Keyboard.isKeyDown(Keyboard.KEY_RMETA) : Keyboard.isKeyDown(Keyboard.KEY_RCONTROL))
-			inc *= 0.1F;
-		
-		if (Keyboard.isKeyDown(Keyboard.KEY_LMENU))
-			inc *= 0.25F;
-		
-		if (Keyboard.isKeyDown(Keyboard.KEY_RMENU))
-			inc *= 10.0F;
-		
-		if (Keyboard.isKeyDown(Keyboard.KEY_Z))
-			inc *= Math.round(Configs.armorZFightingBufferScale * 100000.0) / 100000.0;
-		
-		return inc;
+		if (keyDown(GLFW.GLFW_KEY_LEFT_CONTROL) || keyDown(GLFW.GLFW_KEY_LEFT_SUPER))
+			increment *= 0.5F;
+		if (keyDown(GLFW.GLFW_KEY_RIGHT_CONTROL) || keyDown(GLFW.GLFW_KEY_RIGHT_SUPER))
+			increment *= 0.1F;
+		if (keyDown(GLFW.GLFW_KEY_LEFT_ALT))
+			increment *= 0.25F;
+		if (keyDown(GLFW.GLFW_KEY_RIGHT_ALT))
+			increment *= 10.0F;
+		if (keyDown(GLFW.GLFW_KEY_Z))
+			increment *= Math.round(Configs.armorZFightingBufferScale * 100000.0) / 100000.0;
+		return increment;
 	}
-	
-	public boolean isElementHovered(boolean isHelpMode)
+
+	private static boolean keyDown(int key)
 	{
-		return iconHovered || (isHelpMode && (buttonPlus.isMouseOver() || buttonMinus.isMouseOver()));
+		return InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow(), key);
 	}
-	
+
+	public boolean isElementHovered(boolean helpMode)
+	{
+		return iconHovered || helpMode && (buttonPlus.isHovered() || buttonMinus.isHovered());
+	}
+
 	public String getElementHoverText(@Nullable String hoverHelpText)
 	{
 		if (iconHovered)
@@ -340,20 +353,25 @@ public class GuiListEntryGlOperation<L> extends GuiListEntryChiseledArmor<GlOper
 			String name = entryObject.getType().getName();
 			return hoverHelpText == null ? name : "GL Operation: " + name + "\n\n" + hoverHelpText;
 		}
-		return "If one of the fields to the left is focused, pressing these buttons will increase or decrease " +
-				"its contents.\n\nHolding shift affects the base value of the change for the following GL operation fields:\n" +
-				getBaseValueText(GlOperationType.ROTATION, "angle value", "1\u00B0", "90\u00B0") + "\n" +
-				getBaseValueText(GlOperationType.TRANSLATION, "x/y/z values", "1 pixel", "1 meter") + "\n\nHolding the following buttons " +
-				"multiplies the base value by:\n" + TextFormatting.AQUA + "All fields:" + TextFormatting.RESET + "\n" +
-				GuiChiseledArmor.getPointSub("Left Control-click") + " 0.5\n" + GuiChiseledArmor.getPointSub("Left Alt-click") + " 0.25\n" +
-				GuiChiseledArmor.getPointSub("Right Control-click") + " 0.1\n" + GuiChiseledArmor.getPointSub("Right Alt-click") + " 10\n" + 
-				GuiChiseledArmor.getPointSub("Z-click") + " Z-fighting buffer (default = 1/20th pixel)";
+		return "If one of the fields to the left is focused, pressing these buttons will increase or decrease "
+				+ "its contents.\n\nHolding shift affects the base value of the change for the following GL operation fields:\n"
+				+ getBaseValueText(GlOperationType.ROTATION, "angle value", "1°", "90°") + "\n"
+				+ getBaseValueText(GlOperationType.TRANSLATION, "x/y/z values", "1 pixel", "1 meter")
+				+ "\n\nHolding the following buttons multiplies the base value by:\n"
+				+ ChatFormatting.AQUA + "All fields:" + ChatFormatting.RESET + "\n"
+				+ GuiChiseledArmor.getPointSub("Left Control-click") + " 0.5\n"
+				+ GuiChiseledArmor.getPointSub("Left Alt-click") + " 0.25\n"
+				+ GuiChiseledArmor.getPointSub("Right Control-click") + " 0.1\n"
+				+ GuiChiseledArmor.getPointSub("Right Alt-click") + " 10\n"
+				+ GuiChiseledArmor.getPointSub("Z-click")
+				+ " Z-fighting buffer (default = 1/20th pixel)";
 	}
-	
-	private String getBaseValueText(GlOperationType operationType, String fieldType, String click, String shiftClick)
+
+	private static String getBaseValueText(GlOperationType operationType, String fieldType,
+			String click, String shiftClick)
 	{
-		return TextFormatting.AQUA + operationType.getName() + " " + fieldType + ":" + TextFormatting.RESET + "\n" + GuiChiseledArmor.getPointSub("Click") +
-				" " + click + "\n" + GuiChiseledArmor.getPointSub("Shift-click") + " " + shiftClick;
+		return ChatFormatting.AQUA + operationType.getName() + " " + fieldType + ":"
+				+ ChatFormatting.RESET + "\n" + GuiChiseledArmor.getPointSub("Click") + " " + click
+				+ "\n" + GuiChiseledArmor.getPointSub("Shift-click") + " " + shiftClick;
 	}
-	
 }

@@ -1,25 +1,23 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-import java.util.List;
-
 import com.phylogeny.extrabitmanipulation.armor.DataChiseledArmorPiece;
 import com.phylogeny.extrabitmanipulation.armor.GlOperation;
+import java.util.List;
 
-public class GuiListGlOperationGlobal extends GuiListGlOperation<DataChiseledArmorPiece>
+public final class GuiListGlOperationGlobal extends GuiListGlOperation<DataChiseledArmorPiece>
 {
-	private boolean isPre;
-	
-	public GuiListGlOperationGlobal(GuiChiseledArmor guiChiseledArmor, int height, int top, int bottom,
-			int slotHeight, int offsetX, int listWidth, DataChiseledArmorPiece armorPiece, boolean isPre)
+	private final boolean pre;
+
+	public GuiListGlOperationGlobal(GuiChiseledArmor screen, int height, int top, int bottom, int slotHeight,
+			int offsetX, int listWidth, DataChiseledArmorPiece armorPiece, boolean pre)
 	{
-		super(guiChiseledArmor, height, top, bottom, slotHeight, offsetX, listWidth, armorPiece);
-		this.isPre = isPre;
+		super(screen, height, top, bottom, slotHeight, offsetX, listWidth, armorPiece);
+		this.pre = pre;
 	}
-	
+
 	@Override
 	public List<GlOperation> getGlOperations()
 	{
-		return armorPiece.getGlobalGlOperations(isPre);
+		return armorPiece == null ? emptyOperations() : armorPiece.getGlobalGlOperations(pre);
 	}
-	
 }

@@ -2,72 +2,106 @@ package com.phylogeny.extrabitmanipulation.config;
 
 import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
 import mod.chiselsandbits.api.IChiselAndBitsAPI;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 
-import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
-
+/** A bit-stack setting whose persisted form is a namespaced block-state descriptor. */
 public class ConfigBitStack extends ConfigBitToolSettingBase<ItemStack>
 {
-	private IBlockState valueDefault, stateDefault, stateDefaultDefault;
-	private String stringDeafult;
-	
+	private final BlockState stateDefault;
+	private final BlockState stateFallback;
+	private final BlockState valueState;
+	private final String configuredDefaultState;
+	private final String configuredValueState;
+
 	public ConfigBitStack(ItemStack bitStackDefault)
 	{
 		super("", false, false);
-		defaultValue = bitStackDefault;
+		defaultValue = bitStackDefault.copy();
+		value = bitStackDefault.copy();
+		stateDefault = null;
+		stateFallback = null;
+		valueState = null;
+		configuredDefaultState = "minecraft:air";
+		configuredValueState = "minecraft:air";
 	}
-	
-	public ConfigBitStack(String name, IBlockState bitBlockDefault, IBlockState defaultDefaultBitBlock, String stringDefault, IBlockState valueDefault)
+
+	public ConfigBitStack(String name, BlockState stateDefault, BlockState stateFallback,
+			String configuredDefaultState, BlockState valueState)
 	{
-		this(name, false, false, bitBlockDefault, defaultDefaultBitBlock, stringDefault, valueDefault);
+		this(name, false, false, stateDefault, stateFallback, configuredDefaultState,
+				configuredDefaultState, valueState);
 	}
-	
-	public ConfigBitStack(String name, boolean perTool, boolean displayInChat, IBlockState stateDefault,
-			IBlockState stateDefaultDefault, String stringDefault, IBlockState valueDefault)
+
+	public ConfigBitStack(String name, boolean perTool, boolean displayInChat, BlockState stateDefault,
+			BlockState stateFallback, String configuredDefaultState, BlockState valueState)
+	{
+		this(name, perTool, displayInChat, stateDefault, stateFallback, configuredDefaultState,
+				configuredDefaultState, valueState);
+	}
+
+	public ConfigBitStack(String name, boolean perTool, boolean displayInChat,
+			String configuredDefaultState, String fallbackState, String configuredValueState)
+	{
+		this(name, perTool, displayInChat,
+				LegacyBlockStateMigration.resolveState(configuredDefaultState),
+				LegacyBlockStateMigration.resolveState(fallbackState),
+				configuredDefaultState,
+				configuredValueState,
+				LegacyBlockStateMigration.resolveState(configuredValueState));
+	}
+
+	private ConfigBitStack(String name, boolean perTool, boolean displayInChat, BlockState stateDefault,
+			BlockState stateFallback, String configuredDefaultState, String configuredValueState,
+			BlockState valueState)
 	{
 		super(name, perTool, displayInChat);
 		this.stateDefault = stateDefault;
-		this.stateDefaultDefault = stateDefaultDefault;
-		this.stringDeafult = stringDefault;
-		this.valueDefault = valueDefault;
+		this.stateFallback = stateFallback;
+		this.valueState = valueState;
+		this.configuredDefaultState = configuredDefaultState;
+		this.configuredValueState = configuredValueState;
 	}
-	
+
 	public void init()
 	{
-		defaultValue = getBitStack(stateDefault);
-		value = getBitStack(valueDefault);
+		defaultValue = getBitStack(getDefaultState());
+		value = getBitStack(valueState);
 	}
-	
-	private ItemStack getBitStack(IBlockState defaultState)
+
+	private static ItemStack getBitStack(BlockState state)
 	{
-		ItemStack bitStack = ItemStack.EMPTY;
-		IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.apiInstance;
-		if (api != null)
+		if (state == null || state.isAir())
+			return ItemStack.EMPTY;
+		try
 		{
-			try
-			{
-				bitStack = api.getBitItem(defaultState != null ? defaultState : stateDefaultDefault);
-			}
-			catch (InvalidBitItem e) {}
+			return IChiselAndBitsAPI.getInstance().getBitItem(state);
 		}
-		return bitStack;
+		catch (InvalidBitItem error)
+		{
+			return ItemStack.EMPTY;
+		}
 	}
-	
-	public IBlockState getDefaultState()
+
+	public BlockState getDefaultState()
 	{
-		return stateDefault != null ? stateDefault : stateDefaultDefault;
+		return stateDefault != null ? stateDefault : stateFallback;
 	}
-	
+
+	/** Kept for source compatibility with the 1.12 API typo. */
 	public String getStringDeafult()
 	{
-		return stringDeafult;
+		return configuredDefaultState;
 	}
-	
+
+	public String getConfiguredValueState()
+	{
+		return configuredValueState;
+	}
+
 	@Override
 	public boolean isAtDefaultValue()
 	{
-		return super.isAtDefaultValue() || ItemStack.areItemStacksEqual(value, defaultValue);
+		return super.isAtDefaultValue() || ItemStack.matches(value, defaultValue);
 	}
-	
 }

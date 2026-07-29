@@ -1,62 +1,17 @@
 package com.phylogeny.extrabitmanipulation.client.gui;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Map.Entry;
-
-import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
-import mod.chiselsandbits.api.APIExceptions.SpaceOccupied;
-import mod.chiselsandbits.api.IBitAccess;
-import mod.chiselsandbits.api.IBitBrush;
-import mod.chiselsandbits.api.IChiselAndBitsAPI;
-import mod.chiselsandbits.api.ItemType;
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiTextField;
-import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
-import net.minecraft.init.Items;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.text.TextFormatting;
-import net.minecraftforge.fml.client.config.GuiButtonExt;
-
-import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.opengl.GL11;
-
 import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.client.GuiHelper;
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonBase;
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonGradient;
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonSelect;
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonTab;
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonTextured;
-import com.phylogeny.extrabitmanipulation.client.render.RenderState;
 import com.phylogeny.extrabitmanipulation.config.ConfigHandlerExtraBitManipulation;
+import com.phylogeny.extrabitmanipulation.container.ContainerHeldItem;
 import com.phylogeny.extrabitmanipulation.helper.BitIOHelper;
 import com.phylogeny.extrabitmanipulation.helper.BitInventoryHelper;
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
+import com.phylogeny.extrabitmanipulation.init.PacketRegistration;
 import com.phylogeny.extrabitmanipulation.item.ItemModelingTool;
 import com.phylogeny.extrabitmanipulation.item.ItemModelingTool.BitCount;
+import com.phylogeny.extrabitmanipulation.mixin.client.ItemStackRenderStateAccessor;
 import com.phylogeny.extrabitmanipulation.packet.PacketAddBitMapping;
 import com.phylogeny.extrabitmanipulation.packet.PacketBitMappingsPerTool;
 import com.phylogeny.extrabitmanipulation.packet.PacketClearStackBitMappings;
@@ -64,924 +19,941 @@ import com.phylogeny.extrabitmanipulation.packet.PacketCursorStack;
 import com.phylogeny.extrabitmanipulation.packet.PacketOverwriteStackBitMappings;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetDesign;
 import com.phylogeny.extrabitmanipulation.packet.PacketSetTabAndStateBlockButton;
-import com.phylogeny.extrabitmanipulation.proxy.ProxyCommon;
 import com.phylogeny.extrabitmanipulation.reference.ChiselsAndBitsReferences;
 import com.phylogeny.extrabitmanipulation.reference.Configs;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
+import mod.chiselsandbits.api.APIExceptions.SpaceOccupied;
+import mod.chiselsandbits.api.IBitAccess;
+import mod.chiselsandbits.api.IBitBrush;
+import mod.chiselsandbits.api.IChiselAndBitsAPI;
+import mod.chiselsandbits.api.ItemType;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+import net.minecraft.client.resources.model.cuboid.ItemTransform;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Matrix3x2f;
+import org.joml.Vector3f;
 
-public class GuiBitMapping extends GuiContainer
+@Environment(EnvType.CLIENT)
+public final class GuiBitMapping extends AbstractContainerScreen<ContainerHeldItem>
 {
-	public static final ResourceLocation GUI_TEXTURE = new ResourceLocation(Reference.MOD_ID, "textures/guis/modeling_tool.png");
-	public static final ResourceLocation SETTINGS_MAIN = new ResourceLocation(Reference.MOD_ID, "textures/guis/settings_main.png");
-	public static final ResourceLocation SETTINGS_BACK = new ResourceLocation(Reference.MOD_ID, "textures/guis/settings_back.png");
-	private IChiselAndBitsAPI api;
+	public static final Identifier GUI_TEXTURE =
+			ExtraBitManipulation.id("textures/guis/modeling_tool.png");
+	private static final String[] TAB_NAMES =
+			{"Current Model", "All Saved Mappings", "All Minecraft Blocks", "Model Result"};
+	private static final String[] TAB_LABELS = {"M", "S", "B", "R"};
+	private static final int PREVIEW_X = 128;
+	private static final int PREVIEW_Y = 21;
+	private static final int PREVIEW_WIDTH = 107;
+	private static final int PREVIEW_HEIGHT = 100;
+
+	private final IChiselAndBitsAPI api = ChiselsAndBitsAPIAccess.apiInstance;
+	private final boolean designMode;
+	private final Button[] tabButtons = new Button[4];
+
 	private GuiListBitMapping bitMappingList;
-	private ItemStack previewStack, previewResultStack;
-	private IBlockState[][][] stateArray;
-	private Map<IBlockState, Integer> stateMap;
-	private Map<IBlockState, ArrayList<BitCount>> stateToBitCountArray;
-	private Map<IBlockState, IBitBrush> stateToBitMapPermanent, stateToBitMapManual, blockToBitMapPermanent, blockToBitMapManual, blockToBitMapAllBlocks;
-	private GuiButtonSelect buttonStates, buttonBlocks;
-	private GuiButtonTextured buttonSettings, buttonBitMapPerTool;
-	private GuiButtonGradient buttonOverwriteStackMapsWithConfig, buttonOverwriteConfigMapsWithStack, buttonRestoreConfigMaps, buttonClearStackMaps;
-	private GuiButtonTab[] tabButtons = new GuiButtonTab[4];
-	private static final String[] TAB_HOVER_TEXT = new String[]{"Current Model", "All Saved Mappings", "All Minecraft Blocks", "Model Result"};
-	private int savedTab, mouseInitialX, mouseInitialY;
-	private boolean stateMauallySelected, showSettings, bitMapPerTool, designMode, previewStackBoxClicked;
+	private EditBox searchField;
+	private Button statesButton;
+	private Button blocksButton;
+	private Button settingsButton;
+	private Button perToolButton;
+	private Button configToStackButton;
+	private Button stackToConfigButton;
+	private Button resetConfigButton;
+	private Button clearStackButton;
+
+	private ItemStack previewStack = ItemStack.EMPTY;
+	private ItemStack previewResultStack = ItemStack.EMPTY;
+	private BlockState[][][] stateArray;
+	private Map<BlockState, Integer> stateMap;
+	private Map<BlockState, ArrayList<BitCount>> stateToBitCountArray;
+	private Map<BlockState, IBitBrush> stateToBitMapPermanent;
+	private Map<BlockState, IBitBrush> stateToBitMapManual;
+	private Map<BlockState, IBitBrush> blockToBitMapPermanent;
+	private Map<BlockState, IBitBrush> blockToBitMapManual;
+	private Map<BlockState, IBitBrush> blockToBitMapAllBlocks;
+
+	private int selectedTab;
+	private boolean preferredStateMode;
+	private boolean stateMode;
+	private boolean showSettings;
+	private boolean bitMapPerTool;
 	private String searchText = "";
-	private GuiTextField searchField;
-	private float previewStackScale;
-	private Vec3d previewStackRotation, previewStackTranslation, previewStackTranslationInitial;
-	private AxisAlignedBB previewStackBox;
-	
-	public GuiBitMapping(EntityPlayer player, boolean designMode)
+
+	private float previewScale = 3.8F;
+	private float previewRotationX = 30.0F;
+	private float previewRotationY = 225.0F;
+	private float previewTranslationX;
+	private float previewTranslationY;
+	private boolean previewDragging;
+	private int previewDragButton;
+	private double previewDragStartX;
+	private double previewDragStartY;
+	private float previewDragTranslationX;
+	private float previewDragTranslationY;
+
+	public GuiBitMapping(ContainerHeldItem menu, Inventory inventory, Component title)
 	{
-		super(ProxyCommon.createBitMappingContainer(player));
-		this.designMode = designMode;
-		api = ChiselsAndBitsAPIAccess.apiInstance;
-		xSize = 254;
-		ySize = 219;
-		previewStackScale = 3.8F;
-		previewStackRotation = new Vec3d(30, 225, 0);
-		previewStackTranslation = Vec3d.ZERO;
-		previewStackTranslationInitial = Vec3d.ZERO;
-		if (designMode)
-			return;
-		
-		NBTTagCompound nbt = ItemStackHelper.getNBTOrNew(player.inventory.getCurrentItem());
-		stateMauallySelected = nbt.getBoolean(NBTKeys.BUTTON_STATE_BLOCK_SETTING);
-		savedTab = nbt.getInteger(NBTKeys.TAB_SETTING);
-		bitMapPerTool = nbt.getBoolean(NBTKeys.BIT_MAPS_PER_TOOL);
-		previewStack = previewResultStack = ItemStack.EMPTY;
+		super(menu, inventory, title, 254, 219);
+		designMode = ItemStackHelper.isDesignStack(menu.getHeldStack());
 	}
-	
+
+	@Override
+	protected void init()
+	{
+		super.init();
+		leftPos -= 12;
+
+		searchField = new EditBox(font, leftPos + 44, topPos + 6, 65, 14, Component.literal("Search mappings"));
+		searchField.setBordered(false);
+		searchField.setMaxLength(128);
+		searchField.setHint(Component.literal("search").withStyle(ChatFormatting.DARK_GRAY));
+		searchField.setValue(searchText);
+		searchField.setResponder(value ->
+		{
+			searchText = value;
+			if (bitMappingList != null)
+				refreshList();
+		});
+		addRenderableWidget(searchField);
+
+		if (designMode)
+		{
+			stateToBitMapPermanent = new LinkedHashMap<>();
+			blockToBitMapPermanent = new LinkedHashMap<>();
+			initDesignMode();
+			addRenderableWidget(Button.builder(Component.literal("Save Changes"), ignored -> saveDesign())
+					.bounds(leftPos + 152, topPos + 4, 78, 16)
+					.tooltip(Tooltip.create(Component.literal("Write the preview back to the held design")))
+					.build());
+		}
+		else
+		{
+			initModelingMode();
+			addModelingButtons();
+		}
+
+		bitMappingList = new GuiListBitMapping(this, 76, 100, leftPos + 42, topPos + 21, 24, designMode);
+		addRenderableWidget(bitMappingList);
+		constructManualMaps();
+		refreshList();
+		updateButtons();
+	}
+
+	private void initModelingMode()
+	{
+		CompoundTag nbt = ItemStackHelper.getNBTOrNew(getHeldStack());
+		selectedTab = BitMappingViewState.clampTab(nbt.getIntOr(NBTKeys.TAB_SETTING, 0));
+		preferredStateMode = nbt.getBooleanOr(NBTKeys.BUTTON_STATE_BLOCK_SETTING, false);
+		stateMode = BitMappingViewState.stateMode(selectedTab, preferredStateMode);
+		bitMapPerTool = nbt.getBooleanOr(NBTKeys.BIT_MAPS_PER_TOOL, false);
+		stateMap = new HashMap<>();
+		stateArray = new BlockState[16][16][16];
+		BitIOHelper.readStatesFromNBT(nbt, stateMap, stateArray);
+		loadPermanentMaps();
+	}
+
+	private void addModelingButtons()
+	{
+		for (int tab = 0; tab < tabButtons.length; tab++)
+		{
+			int index = tab;
+			tabButtons[tab] = addRenderableWidget(Button.builder(Component.literal(TAB_LABELS[tab]),
+					ignored -> selectTab(index))
+					.bounds(leftPos, topPos + 21 + tab * 25, 24, 24)
+					.tooltip(Tooltip.create(Component.literal(TAB_NAMES[tab])))
+					.build());
+		}
+
+		statesButton = addRenderableWidget(Button.builder(Component.literal("States"), ignored -> selectStateMode(true))
+				.bounds(leftPos + 42, topPos + 122, 38, 15)
+				.tooltip(Tooltip.create(Component.literal("Map bits to individual block states")))
+				.build());
+		blocksButton = addRenderableWidget(Button.builder(Component.literal("Blocks"), ignored -> selectStateMode(false))
+				.bounds(leftPos + 80, topPos + 122, 38, 15)
+				.tooltip(Tooltip.create(Component.literal("Map bits to every state of a block")))
+				.build());
+
+		settingsButton = addRenderableWidget(Button.builder(Component.literal("⚙"), ignored ->
+		{
+			showSettings = !showSettings;
+			updateButtons();
+		}).bounds(leftPos + 235, topPos + 4, 16, 16)
+				.tooltip(Tooltip.create(Component.literal("Bit mapping settings")))
+				.build());
+
+		perToolButton = addRenderableWidget(Button.builder(Component.empty(), ignored -> togglePerTool())
+				.bounds(leftPos + 143, topPos + 25, 16, 16)
+				.tooltip(Tooltip.create(Component.literal("Save and read mappings from this Modeling Tool")))
+				.build());
+		configToStackButton = addSettingsButton("Config → Stack", 44,
+				"Overwrite this tool's mappings with the client config", this::copyConfigToStack);
+		stackToConfigButton = addSettingsButton("Stack → Config", 63,
+				"Overwrite the client config with this tool's mappings", this::copyStackToConfig);
+		resetConfigButton = addSettingsButton("Reset Config Maps", 82,
+				"Restore the default client mapping configuration", this::resetConfigMaps);
+		clearStackButton = addSettingsButton("Clear Stack Data", 101,
+				"Delete all mapping data saved on this tool", this::clearStackMaps);
+	}
+
+	private Button addSettingsButton(String label, int y, String tooltip, Runnable action)
+	{
+		return addRenderableWidget(Button.builder(Component.literal(label), ignored -> action.run())
+				.bounds(leftPos + 130, topPos + y, 102, 15)
+				.tooltip(Tooltip.create(Component.literal(tooltip)))
+				.build());
+	}
+
+	private void loadPermanentMaps()
+	{
+		if (bitMapPerTool)
+		{
+			stateToBitMapPermanent = sortedMap(BitIOHelper.readStateToBitMapFromNBT(
+					api, getHeldStack(), NBTKeys.STATE_TO_BIT_MAP_PERMANENT));
+			blockToBitMapPermanent = sortedMap(BitIOHelper.readStateToBitMapFromNBT(
+					api, getHeldStack(), NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT));
+		}
+		else
+		{
+			stateToBitMapPermanent = sortedMap(Configs.modelStateToBitMap);
+			blockToBitMapPermanent = sortedMap(Configs.modelBlockToBitMap);
+		}
+	}
+
 	private void constructManualMaps()
 	{
-		stateToBitMapManual = new LinkedHashMap<IBlockState, IBitBrush>();
-		blockToBitMapManual = new LinkedHashMap<IBlockState, IBitBrush>();
-		blockToBitMapAllBlocks = new LinkedHashMap<IBlockState, IBitBrush>();
-		if (stateMap.isEmpty())
-			return;
-		
-		if (!designMode && tabButtons[2].selected)
+		stateToBitMapManual = new LinkedHashMap<>();
+		blockToBitMapManual = new LinkedHashMap<>();
+		blockToBitMapAllBlocks = new LinkedHashMap<>();
+
+		if (!designMode && selectedTab == 2)
 		{
-			for (Block block : Block.REGISTRY)
+			for (Block block : BuiltInRegistries.BLOCK)
 			{
-				ResourceLocation regName = block.getRegistryName();
-				if (regName == null)
+				Identifier id = BuiltInRegistries.BLOCK.getKey(block);
+				BlockState state = block.defaultBlockState();
+				if (id == null || state.isAir())
 					continue;
-				
-				if (regName.getResourceDomain().equals(ChiselsAndBitsReferences.MOD_ID))
-				{
-					Item item = Item.getItemFromBlock(block);
-					if (item != Items.AIR)
-					{
-						ItemType itemType = api.getItemType(new ItemStack(item));
-						if (itemType != null && itemType == ItemType.CHISLED_BLOCK)
-							continue;
-					}
-				}
-				if (BitIOHelper.isAir(block))
+				if (id.getNamespace().equals(ChiselsAndBitsReferences.MOD_ID)
+						&& api.getItemType(api.getItemStackForState(state)) == ItemType.CHISELED_BLOCK)
 					continue;
-				
-				IBlockState state = block.getDefaultState();
-				addBitToManualMap(state.getBlock().getDefaultState(), blockToBitMapPermanent, blockToBitMapAllBlocks);
+				addBitToManualMap(state, blockToBitMapPermanent, blockToBitMapAllBlocks);
 			}
-			blockToBitMapAllBlocks = getSortedLinkedBitMap(blockToBitMapAllBlocks);
+			blockToBitMapAllBlocks = sortedMap(blockToBitMapAllBlocks);
 		}
-		for (IBlockState state : stateMap.keySet())
+
+		for (BlockState state : stateMap.keySet())
 		{
 			addBitToManualMap(state, stateToBitMapPermanent, stateToBitMapManual);
 			if (!designMode)
-				addBitToManualMap(state.getBlock().getDefaultState(), blockToBitMapPermanent, blockToBitMapManual);
+				addBitToManualMap(state.getBlock().defaultBlockState(), blockToBitMapPermanent, blockToBitMapManual);
 		}
-		stateToBitMapManual = getSortedLinkedBitMap(stateToBitMapManual);
-		blockToBitMapManual = getSortedLinkedBitMap(blockToBitMapManual);
+		stateToBitMapManual = sortedMap(stateToBitMapManual);
+		blockToBitMapManual = sortedMap(blockToBitMapManual);
 	}
-	
-	private void addBitToManualMap(IBlockState state, Map<IBlockState, IBitBrush> bitMapPermanent, Map<IBlockState, IBitBrush> bitMapManual)
+
+	private void addBitToManualMap(BlockState state, Map<BlockState, IBitBrush> permanent,
+			Map<BlockState, IBitBrush> manual)
 	{
-		IBitBrush bit = null;
-		if (bitMapPermanent.containsKey(state))
-		{
-			bit = bitMapPermanent.get(state);
-		}
-		else
+		IBitBrush bit = permanent.get(state);
+		if (!permanent.containsKey(state))
 		{
 			try
 			{
 				bit = api.createBrushFromState(state);
 			}
-			catch (InvalidBitItem e) {}
+			catch (InvalidBitItem ignored)
+			{
+				bit = null;
+			}
 		}
-		bitMapManual.put(state, bit);
+		manual.put(state, bit);
 	}
-	
-	public void addPermanentMapping(IBlockState state, IBitBrush bit)
+
+	void addPermanentMapping(BlockState state, IBitBrush bit)
 	{
-		Map<IBlockState, IBitBrush> bitMapPermanent = getBitMapPermanent();
-		if (bit != null)
+		Map<BlockState, IBitBrush> permanent = getBitMapPermanent();
+		if (bit == null)
 		{
-			bitMapPermanent.put(state, bit);
-			Map<IBlockState, IBitBrush> blockToBitMap = getBitMapManual();
-			if (blockToBitMap.containsKey(state))
-				blockToBitMap.put(state, bit);
+			permanent.remove(state);
+			constructManualMaps();
 		}
 		else
 		{
-			bitMapPermanent.remove(state);
-			constructManualMaps();
+			permanent.put(state, bit);
+			Map<BlockState, IBitBrush> manual = getBitMapManual();
+			if (manual.containsKey(state))
+				manual.put(state, bit);
 		}
+
 		if (designMode)
 		{
 			refreshList();
 			return;
 		}
+
+		String key = stateMode ? NBTKeys.STATE_TO_BIT_MAP_PERMANENT : NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT;
 		if (bitMapPerTool)
 		{
-			String nbtKey = buttonStates.selected ? NBTKeys.STATE_TO_BIT_MAP_PERMANENT : NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT;
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketAddBitMapping(nbtKey, state, bit, Configs.saveStatesById));
+			BitIOHelper.writeStateToBitMapToNBT(getHeldStack(), key, permanent, Configs.saveStatesById);
+			PacketRegistration.sendToServer(new PacketAddBitMapping(key, state, bit, Configs.saveStatesById));
 		}
 		else
 		{
-			Map<IBlockState, IBitBrush> bitMap = buttonStates.selected ? Configs.modelStateToBitMap : Configs.modelBlockToBitMap;
-			if (bit != null)
-			{
-				bitMap.put(state, bit);
-			}
+			Map<BlockState, IBitBrush> configMap = stateMode ? Configs.modelStateToBitMap : Configs.modelBlockToBitMap;
+			if (bit == null)
+				configMap.remove(state);
 			else
-			{
-				bitMap.remove(state);
-			}
-			String[] entryStrings = BitIOHelper.getEntryStringsFromModelBitMap(bitMap);
-			if (buttonStates.selected)
-			{
-				Configs.modelStateToBitMapEntryStrings = entryStrings;
-			}
+				configMap.put(state, bit);
+
+			String[] entries = BitIOHelper.getEntryStringsFromModelBitMap(configMap);
+			if (stateMode)
+				Configs.modelStateToBitMapEntryStrings = entries;
 			else
-			{
-				Configs.modelBlockToBitMapEntryStrings = entryStrings;
-			}
-			BitToolSettingsHelper.setBitMapProperty(buttonStates.selected, entryStrings);
+				Configs.modelBlockToBitMapEntryStrings = entries;
+			BitToolSettingsHelper.setBitMapProperty(stateMode, entries);
 		}
 		refreshList();
 	}
-	
+
 	private void refreshList()
 	{
 		constructStateToBitCountArray();
-		Map<IBlockState, IBitBrush> bitMapPermanent = getBitMapPermanent();
-		bitMappingList.refreshList(designMode || tabButtons[0].selected || tabButtons[2].selected ? getBitMapManual()
-				: (isResultsTabSelected() ? null : bitMapPermanent), bitMapPermanent, isResultsTabSelected() ? stateToBitCountArray : null,
-						searchField.getText(), designMode || buttonStates.selected);
+		Map<BlockState, IBitBrush> permanent = getBitMapPermanent();
+		Map<BlockState, IBitBrush> visibleMap = designMode || selectedTab == 0 || selectedTab == 2
+				? getBitMapManual()
+				: selectedTab == 3 ? null : permanent;
+		bitMappingList.refreshList(visibleMap, permanent,
+				isResultsTabSelected() ? stateToBitCountArray : null, searchText, designMode || stateMode);
 		setPreviewStack();
-		if (!designMode)
-			tabButtons[0].setIconStack(previewStack);
+		updateButtons();
 	}
-	
-	@SuppressWarnings("null")
+
 	private void constructStateToBitCountArray()
 	{
-		stateToBitCountArray = new LinkedHashMap<IBlockState, ArrayList<BitCount>>();
+		stateToBitCountArray = new LinkedHashMap<>();
 		if (designMode)
 		{
-			for (Entry<IBlockState, Integer> entry : stateMap.entrySet())
+			for (Map.Entry<BlockState, Integer> entry : stateMap.entrySet())
 			{
-				ArrayList<BitCount> bitCountArray = new ArrayList<BitCount>();
 				try
 				{
-					bitCountArray.add(new BitCount(api.createBrushFromState(entry.getKey()), entry.getValue()));
-					stateToBitCountArray.put(entry.getKey(), bitCountArray);
+					stateToBitCountArray.put(entry.getKey(),
+							new ArrayList<>(List.of(new BitCount(api.createBrushFromState(entry.getKey()), entry.getValue()))));
 				}
-				catch (InvalidBitItem e) {}
+				catch (InvalidBitItem ignored)
+				{
+				}
 			}
 			return;
 		}
-		Map<IBitBrush, Integer> bitMap = new HashMap<IBitBrush, Integer>();
-		EntityPlayer player = mc.player;
-		ItemModelingTool itemModelingTool = (ItemModelingTool) getHeldStack().getItem();
-		if (itemModelingTool.mapBitsToStates(api, Configs.replacementBitsUnchiselable, Configs.replacementBitsInsufficient,
-				BitInventoryHelper.getInventoryBitCounts(api, player), stateMap, stateToBitCountArray,
-				stateToBitMapPermanent, blockToBitMapPermanent, bitMap, player.capabilities.isCreativeMode).isEmpty())
-		{
-			stateToBitCountArray = getSortedLinkedBitMap(stateToBitCountArray);
-			IBitAccess bitAccess = api.createBitItem(ItemStack.EMPTY);
-			Map<IBlockState, ArrayList<BitCount>> stateToBitCountArrayCopy = new HashMap<IBlockState, ArrayList<BitCount>>();
-			for (Entry<IBlockState, ArrayList<BitCount>> entry : stateToBitCountArray.entrySet())
-			{
-				ArrayList<BitCount> bitCountArray = new ArrayList<BitCount>();
-				for (BitCount bitCount : entry.getValue())
-					bitCountArray.add(new BitCount(bitCount.getBit(), bitCount.getCount()));
-				
-				stateToBitCountArrayCopy.put(entry.getKey(), bitCountArray);
-			}
-			previewResultStack = itemModelingTool.createModel(null, null, getHeldStack(), stateArray, stateToBitCountArrayCopy, bitAccess)
-					? bitAccess.getBitsAsItem(null, ItemType.CHISLED_BLOCK, false) : ItemStack.EMPTY;
-		}
-		else
+
+		if (!(getHeldStack().getItem() instanceof ItemModelingTool modelingTool))
 		{
 			previewResultStack = ItemStack.EMPTY;
+			return;
 		}
+
+		Map<IBitBrush, Integer> bitMap = new HashMap<>();
+		if (!modelingTool.mapBitsToStates(api, Configs.replacementBitsUnchiselable,
+				Configs.replacementBitsInsufficient, BitInventoryHelper.getInventoryBitCounts(api, minecraft.player),
+				stateMap, stateToBitCountArray, stateToBitMapPermanent, blockToBitMapPermanent,
+				bitMap, minecraft.player.getAbilities().instabuild).isEmpty())
+		{
+			previewResultStack = ItemStack.EMPTY;
+			return;
+		}
+
+		stateToBitCountArray = sortedMap(stateToBitCountArray);
+		Map<BlockState, ArrayList<BitCount>> copy = new HashMap<>();
+		for (Map.Entry<BlockState, ArrayList<BitCount>> entry : stateToBitCountArray.entrySet())
+		{
+			ArrayList<BitCount> counts = new ArrayList<>(entry.getValue().size());
+			for (BitCount bitCount : entry.getValue())
+				counts.add(new BitCount(bitCount.getBit(), bitCount.getCount()));
+			copy.put(entry.getKey(), counts);
+		}
+
+		IBitAccess access = api.createBitItem(ItemStack.EMPTY);
+		previewResultStack = access != null
+				&& modelingTool.createModel(null, null, getHeldStack(), stateArray, copy, access)
+				? access.getBitsAsItem(null, ItemType.CHISELED_BLOCK, false)
+				: ItemStack.EMPTY;
 	}
-	
-	private Map<IBlockState, IBitBrush> getBitMapManual()
+
+	private void setPreviewStack()
 	{
-		if (designMode)
-			return stateToBitMapManual;
-		
-		return tabButtons[2].selected ? blockToBitMapAllBlocks : (buttonStates.selected ? stateToBitMapManual : blockToBitMapManual);
-	}
-	
-	private Map<IBlockState, IBitBrush> getBitMapPermanent()
-	{
-		return designMode || buttonStates.selected ? stateToBitMapPermanent : blockToBitMapPermanent;
-	}
-	
-	@SuppressWarnings("null")
-	public void setPreviewStack()
-	{
-		IBitAccess bitAccess = api.createBitItem(ItemStack.EMPTY);
-		IBitBrush defaultBit = null;
+		IBitAccess access = api.createBitItem(ItemStack.EMPTY);
+		if (access == null)
+		{
+			previewStack = ItemStack.EMPTY;
+			return;
+		}
+
+		IBitBrush fallback = null;
 		try
 		{
-			defaultBit = api.createBrushFromState((Configs.replacementBitsUnchiselable.getDefaultReplacementBit().getDefaultState()));
+			fallback = api.createBrushFromState(Configs.replacementBitsUnchiselable
+					.getDefaultReplacementBit().getDefaultState());
 		}
-		catch (InvalidBitItem e) {}
-		for (int i = 0; i < 16; i++)
+		catch (InvalidBitItem ignored)
 		{
-			for (int j = 0; j < 16; j++)
+		}
+
+		for (int x = 0; x < 16; x++)
+		{
+			for (int y = 0; y < 16; y++)
 			{
-				for (int k = 0; k < 16; k++)
+				for (int z = 0; z < 16; z++)
 				{
-					IBlockState state = stateArray[i][j][k];
+					BlockState state = stateArray[x][y][z];
+					IBitBrush bit = null;
 					if (designMode)
 					{
-						try
-						{
-							bitAccess.setBitAt(i, j, k, stateToBitMapManual.get(state));
-						}
-						catch (SpaceOccupied e) {}
-						continue;
+						bit = stateToBitMapManual.get(state);
 					}
-					IBlockState state2 = state.getBlock().getDefaultState();
-					boolean stateFound = stateToBitMapManual.containsKey(state);
-					boolean savedStateFound = stateToBitMapPermanent.containsKey(state);
-					boolean savedBlockFound = blockToBitMapPermanent.containsKey(state2);
-					if (stateFound || savedBlockFound)
+					else if (state != null && !state.isAir())
 					{
-						IBitBrush bit = savedBlockFound && !savedStateFound ? blockToBitMapPermanent.get(state2) : stateToBitMapManual.get(state);
-						try
-						{
-							bitAccess.setBitAt(i, j, k, bit != null ? bit : defaultBit);
-						}
-						catch (SpaceOccupied e) {}
+						BlockState defaultState = state.getBlock().defaultBlockState();
+						boolean savedState = stateToBitMapPermanent.containsKey(state);
+						boolean savedBlock = blockToBitMapPermanent.containsKey(defaultState);
+						if (stateToBitMapManual.containsKey(state) || savedBlock)
+							bit = savedBlock && !savedState
+									? blockToBitMapPermanent.get(defaultState)
+									: stateToBitMapManual.get(state);
+						if (bit == null && (stateToBitMapManual.containsKey(state) || savedBlock))
+							bit = fallback;
+					}
+					try
+					{
+						access.setBitAt(x, y, z, bit);
+					}
+					catch (SpaceOccupied ignored)
+					{
 					}
 				}
 			}
 		}
-		previewStack = bitAccess.getBitsAsItem(null, ItemType.CHISLED_BLOCK, false);
+		previewStack = access.getBitsAsItem(null, ItemType.CHISELED_BLOCK, false);
 	}
-	
-	public ItemStack getHeldStack()
+
+	private void initDesignMode()
 	{
-		return mc.player.getHeldItemMainhand();
-	}
-	
-	@Override
-	public int getGuiLeft()
-	{
-		return guiLeft + 24;
-	}
-	
-	@Override
-	public void initGui()
-	{
-		super.initGui();
-		guiLeft -= 12;
-		int l = guiLeft + 128;
-		int t = guiTop + 21;
-		previewStackBox = new AxisAlignedBB(l, t, -1, l + 107, t + 100, 1);
-		searchField = new GuiTextField(6, fontRenderer, guiLeft + 44, guiTop + 8, 65, 9);
-		searchField.setEnableBackgroundDrawing(false);
-		searchField.setTextColor(-1);
-		searchField.setText(searchText);
-		int slotHeight = 24;
-		if (designMode)
+		stateMap = new HashMap<>();
+		stateArray = new BlockState[16][16][16];
+		IBitAccess design = api.createBitItem(getHeldStack());
+		if (design == null)
+			design = api.createBitItem(ItemStack.EMPTY);
+
+		for (int x = 0; x < 16; x++)
 		{
-			stateToBitMapPermanent = new HashMap<IBlockState, IBitBrush>();
-			blockToBitMapPermanent = new HashMap<IBlockState, IBitBrush>();
-			initDesignMode();
-			String buttonText = "Save Changes";
-			int buttonWidth = fontRenderer.getStringWidth(buttonText) + 6;
-			buttonList.add(new GuiButtonExt(0, guiLeft + xSize - buttonWidth - 5, guiTop + 5, buttonWidth, 14, buttonText));
-		}
-		else
-		{
-			buttonSettings = new GuiButtonTextured(7, guiLeft + 237, guiTop + 6, 12, 12, "Bit Mapping Settings", SETTINGS_BACK, SETTINGS_MAIN, null, null);
-			buttonSettings.setHoverTextSelected("Back To Preview");
-			buttonBitMapPerTool = GuiButtonTextured.createCheckBox(8, guiLeft + 143, guiTop + 26, 12, 12, "Save/access mappings per tool or per client config");
-			if (showSettings)
-				buttonSettings.selected = true;
-			
-			int y = guiTop + 44;
-			int offsetY = 19;
-			String hovertext = "Overwrite mappings saved in 1 with the mappings saved in 2";
-			String stackText = "this Modeling Tool's NBT";
-			String configText = "the client config file";
-			buttonOverwriteStackMapsWithConfig = new GuiButtonGradient(9, guiLeft + 130, y, 102, 14,
-					"Write Config->Stack", hovertext.replace("1", stackText).replace("2", configText));
-			buttonOverwriteConfigMapsWithStack = new GuiButtonGradient(10, guiLeft + 130, y + offsetY, 102, 14,
-					"Write Stack->Config", hovertext.replace("2", stackText).replace("1", configText));
-			buttonRestoreConfigMaps = new GuiButtonGradient(11, guiLeft + 130, y + offsetY * 2, 102, 14,
-					"Reset Config Maps", "Reset " + configText + " mapping data to their default values");
-			buttonClearStackMaps = new GuiButtonGradient(12, guiLeft + 130, y + offsetY * 3, 102, 14,
-					"Clear Stack Data", "Delete all saved mappping data from " + stackText);
-			updateButtons();
-			if (bitMapPerTool)
+			for (int y = 0; y < 16; y++)
 			{
-				buttonBitMapPerTool.selected = true;
-				stateToBitMapPermanent = BitIOHelper.readStateToBitMapFromNBT(api, getHeldStack(), NBTKeys.STATE_TO_BIT_MAP_PERMANENT);
-				blockToBitMapPermanent = BitIOHelper.readStateToBitMapFromNBT(api, getHeldStack(), NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
-			}
-			else
-			{
-				stateToBitMapPermanent = Configs.modelStateToBitMap;
-				blockToBitMapPermanent = Configs.modelBlockToBitMap;
-			}
-			stateToBitMapPermanent = getSortedLinkedBitMap(stateToBitMapPermanent);
-			blockToBitMapPermanent = getSortedLinkedBitMap(blockToBitMapPermanent);
-			buttonList.add(buttonSettings);
-			buttonList.add(buttonBitMapPerTool);
-			buttonList.add(buttonOverwriteStackMapsWithConfig);
-			buttonList.add(buttonOverwriteConfigMapsWithStack);
-			buttonList.add(buttonRestoreConfigMaps);
-			buttonList.add(buttonClearStackMaps);
-			stateMap = new HashMap<IBlockState, Integer>();
-			stateArray = new IBlockState[16][16][16];
-			BitIOHelper.readStatesFromNBT(ItemStackHelper.getNBTOrNew(getHeldStack()), stateMap, stateArray);
-			constructStateToBitCountArray();
-			for (int i = 0; i < tabButtons.length; i++)
-			{
-				ItemStack iconStack = i == 0 ? previewStack : (i == 1 ? ItemStack.EMPTY : (i == 2 ? new ItemStack(Blocks.GRASS) : ItemStack.EMPTY));
-				float u = 0;
-				float v = 0;
-				int uWidth = 0;
-				int vHeight = 0;
-				if (i == 1 || i == 3)
+				for (int z = 0; z < 16; z++)
 				{
-					u = i == 1 ? 104 : 67;
-					v = 219;
-					uWidth = 36;
-					vHeight = 36;
+					IBitBrush bit = design.getBitAt(x, y, z);
+					BlockState state = bit.getState();
+					stateArray[x][y][z] = state;
+					if (!bit.isAir() && state != null)
+						stateMap.merge(state, 1, Integer::sum);
 				}
-				GuiButtonTab tab = new GuiButtonTab(i, guiLeft, guiTop + 21 + i * 25, 24, 25,
-						TAB_HOVER_TEXT[i], true, iconStack, u, v, uWidth, vHeight, 141, 219, 0, 256, GUI_TEXTURE);
-				if (i == savedTab)
-					tab.selected = true;
-				
-				tabButtons[i] = tab;
-				buttonList.add(tab);
 			}
-			
-			int x = guiLeft + 42;
-			y = guiTop + 122;
-			int colorSelected = -16726016;
-			int colorDeselected = -8882056;
-			buttonStates = new GuiButtonSelect(4, x, y, 37, 12, "States", "Map bits to individual block states", colorSelected, colorDeselected);
-			buttonBlocks = new GuiButtonSelect(5, x + 37, y, 36, 12, "Blocks",
-					"Map bits to all posible states of a given block", colorSelected, colorDeselected);
-			buttonStates.enabled = !tabButtons[2].selected;
-			buttonBlocks.enabled = !isResultsTabSelected();
-			int selectedTab = getSelectedTab();
-			boolean buttonStatesSlected = selectedTab > 1 ? selectedTab == 3 : stateMauallySelected;
-			buttonStates.selected = buttonStatesSlected;
-			buttonBlocks.selected = !buttonStatesSlected;
-			buttonList.add(buttonStates);
-			buttonList.add(buttonBlocks);
 		}
-		bitMappingList = new GuiListBitMapping(this, 150, height, guiTop + 21, guiTop + 121, slotHeight, designMode);
+	}
+
+	private void saveDesign()
+	{
+		BitInventoryHelper.setHeldDesignStack(minecraft.player, previewStack);
+		PacketRegistration.sendToServer(new PacketSetDesign(previewStack));
+		stateToBitMapPermanent.clear();
+		initDesignMode();
 		constructManualMaps();
 		refreshList();
 	}
-	
-	private boolean isResultsTabSelected()
+
+	private void selectTab(int tab)
 	{
-		return designMode || tabButtons[3].selected;
+		if (tab == selectedTab)
+			return;
+		boolean allBlocksChanged = selectedTab == 2 || tab == 2;
+		selectedTab = tab;
+		stateMode = BitMappingViewState.stateMode(selectedTab, preferredStateMode);
+		if (allBlocksChanged)
+			constructManualMaps();
+		refreshList();
+		PacketRegistration.sendToServer(new PacketSetTabAndStateBlockButton(selectedTab, preferredStateMode));
 	}
-	
-	private LinkedHashMap getSortedLinkedBitMap(Map bitMap)
+
+	private void selectStateMode(boolean states)
 	{
-		return BitInventoryHelper.getSortedLinkedHashMap(bitMap, new Comparator<Object>() {
-			@Override
-			public int compare(Object object1, Object object2)
-			{
-				return getName(object1).compareTo(getName(object2));
-			}
-			
-			@SuppressWarnings("unchecked")
-			private String getName(Object object)
-			{
-				IBlockState state = (IBlockState) ((Map.Entry) object).getKey();
-				Block block = state.getBlock();
-				ResourceLocation regName = block.getRegistryName();
-				return regName == null ? "" : (regName.getResourceDomain() + regName.getResourcePath() + block.getMetaFromState(state));
-			}
-		});
+		if (states == stateMode || states && selectedTab == 2 || !states && selectedTab == 3)
+			return;
+		preferredStateMode = states;
+		stateMode = states;
+		constructManualMaps();
+		refreshList();
+		PacketRegistration.sendToServer(new PacketSetTabAndStateBlockButton(selectedTab, preferredStateMode));
 	}
-	
+
+	private void togglePerTool()
+	{
+		bitMapPerTool = !bitMapPerTool;
+		ItemStackHelper.updateNBT(getHeldStack(), nbt -> nbt.putBoolean(NBTKeys.BIT_MAPS_PER_TOOL, bitMapPerTool));
+		PacketRegistration.sendToServer(new PacketBitMappingsPerTool(bitMapPerTool));
+		loadPermanentMaps();
+		constructManualMaps();
+		refreshList();
+	}
+
+	private void copyConfigToStack()
+	{
+		overwriteStackMap(Configs.modelStateToBitMap, NBTKeys.STATE_TO_BIT_MAP_PERMANENT);
+		overwriteStackMap(Configs.modelBlockToBitMap, NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
+		if (bitMapPerTool)
+		{
+			loadPermanentMaps();
+			constructManualMaps();
+			refreshList();
+		}
+		else
+			updateButtons();
+	}
+
+	private void overwriteStackMap(Map<BlockState, IBitBrush> map, String key)
+	{
+		BitIOHelper.writeStateToBitMapToNBT(getHeldStack(), key, map, Configs.saveStatesById);
+		PacketRegistration.sendToServer(new PacketOverwriteStackBitMappings(map, key, Configs.saveStatesById));
+	}
+
+	private void copyStackToConfig()
+	{
+		Configs.modelStateToBitMapEntryStrings = copyStackMapToConfig(true, NBTKeys.STATE_TO_BIT_MAP_PERMANENT);
+		Configs.modelBlockToBitMapEntryStrings = copyStackMapToConfig(false, NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
+		Configs.initModelingBitMaps();
+		if (!bitMapPerTool)
+		{
+			loadPermanentMaps();
+			constructManualMaps();
+			refreshList();
+		}
+		else
+			updateButtons();
+	}
+
+	private String[] copyStackMapToConfig(boolean states, String key)
+	{
+		String[] entries = BitIOHelper.getEntryStringsFromModelBitMap(
+				BitIOHelper.readStateToBitMapFromNBT(api, getHeldStack(), key));
+		BitToolSettingsHelper.setBitMapProperty(states, entries);
+		return entries;
+	}
+
+	private void resetConfigMaps()
+	{
+		Configs.modelStateToBitMapEntryStrings = ConfigHandlerExtraBitManipulation.STATE_TO_BIT_MAP_DEFAULT_VALUES.clone();
+		Configs.modelBlockToBitMapEntryStrings = ConfigHandlerExtraBitManipulation.BLOCK_TO_BIT_MAP_DEFAULT_VALUES.clone();
+		BitToolSettingsHelper.setBitMapProperty(true, Configs.modelStateToBitMapEntryStrings);
+		BitToolSettingsHelper.setBitMapProperty(false, Configs.modelBlockToBitMapEntryStrings);
+		Configs.initModelingBitMaps();
+		if (!bitMapPerTool)
+		{
+			loadPermanentMaps();
+			constructManualMaps();
+			refreshList();
+		}
+		else
+			updateButtons();
+	}
+
+	private void clearStackMaps()
+	{
+		BitIOHelper.clearAllBitMapsFromNbt(getHeldStack());
+		PacketRegistration.sendToServer(new PacketClearStackBitMappings());
+		if (bitMapPerTool)
+		{
+			loadPermanentMaps();
+			constructManualMaps();
+			refreshList();
+		}
+		else
+			updateButtons();
+	}
+
 	private void updateButtons()
 	{
-		if (designMode)
+		if (designMode || settingsButton == null)
 			return;
-		
-		buttonBitMapPerTool.visible = buttonOverwriteStackMapsWithConfig.visible = buttonOverwriteConfigMapsWithStack.visible
-				= buttonOverwriteConfigMapsWithStack.visible = buttonRestoreConfigMaps.visible = buttonClearStackMaps.visible = showSettings;
+
+		for (int tab = 0; tab < tabButtons.length; tab++)
+		{
+			tabButtons[tab].active = tab != selectedTab;
+			tabButtons[tab].setMessage(Component.literal(tab == selectedTab ? "[" + TAB_LABELS[tab] + "]" : TAB_LABELS[tab]));
+		}
+		statesButton.active = selectedTab != 2 && !stateMode;
+		blocksButton.active = selectedTab != 3 && stateMode;
+		statesButton.setMessage(Component.literal(stateMode ? "[States]" : "States"));
+		blocksButton.setMessage(Component.literal(stateMode ? "Blocks" : "[Blocks]"));
+		settingsButton.setMessage(Component.literal(showSettings ? "←" : "⚙"));
+
+		perToolButton.visible = configToStackButton.visible = stackToConfigButton.visible
+				= resetConfigButton.visible = clearStackButton.visible = showSettings;
+		perToolButton.setMessage(Component.literal(bitMapPerTool ? "☑" : "☐"));
 		if (!showSettings)
 			return;
-		
-		LinkedHashMap stateToBitMapSorted = getSortedLinkedBitMap(Configs.modelStateToBitMap);
-		LinkedHashMap blockToBitMapSorted = getSortedLinkedBitMap(Configs.modelBlockToBitMap);
-		buttonOverwriteStackMapsWithConfig.enabled = buttonOverwriteConfigMapsWithStack.enabled
-				= !BitIOHelper.areSortedBitMapsIdentical(stateToBitMapSorted,
-					getSortedLinkedBitMap(BitIOHelper.readStateToBitMapFromNBT(api, getHeldStack(), NBTKeys.STATE_TO_BIT_MAP_PERMANENT)))
-				|| !BitIOHelper.areSortedBitMapsIdentical(blockToBitMapSorted,
-						getSortedLinkedBitMap(BitIOHelper.readStateToBitMapFromNBT(api, getHeldStack(), NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT)));
-		buttonRestoreConfigMaps.enabled = !BitIOHelper.areSortedBitMapsIdentical(stateToBitMapSorted,
-				getSortedLinkedBitMap(BitIOHelper.getModelBitMapFromEntryStrings(ConfigHandlerExtraBitManipulation.STATE_TO_BIT_MAP_DEFAULT_VALUES)))
-			|| !BitIOHelper.areSortedBitMapsIdentical(blockToBitMapSorted,
-					getSortedLinkedBitMap(BitIOHelper.getModelBitMapFromEntryStrings(ConfigHandlerExtraBitManipulation.BLOCK_TO_BIT_MAP_DEFAULT_VALUES)));
-		buttonClearStackMaps.enabled = BitIOHelper.hasBitMapsInNbt(getHeldStack());
+
+		Map<BlockState, IBitBrush> stackStates = sortedMap(BitIOHelper.readStateToBitMapFromNBT(
+				api, getHeldStack(), NBTKeys.STATE_TO_BIT_MAP_PERMANENT));
+		Map<BlockState, IBitBrush> stackBlocks = sortedMap(BitIOHelper.readStateToBitMapFromNBT(
+				api, getHeldStack(), NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT));
+		boolean differs = !sameMap(Configs.modelStateToBitMap, stackStates)
+				|| !sameMap(Configs.modelBlockToBitMap, stackBlocks);
+		configToStackButton.active = differs;
+		stackToConfigButton.active = differs;
+		resetConfigButton.active = !sameMap(Configs.modelStateToBitMap,
+				BitIOHelper.getModelBitMapFromEntryStrings(ConfigHandlerExtraBitManipulation.STATE_TO_BIT_MAP_DEFAULT_VALUES))
+				|| !sameMap(Configs.modelBlockToBitMap,
+				BitIOHelper.getModelBitMapFromEntryStrings(ConfigHandlerExtraBitManipulation.BLOCK_TO_BIT_MAP_DEFAULT_VALUES));
+		clearStackButton.active = BitIOHelper.hasBitMapsInNbt(getHeldStack());
 	}
-	
-	@Override
-	protected void keyTyped(char typedChar, int keyCode) throws IOException
+
+	private boolean sameMap(Map<BlockState, IBitBrush> first, Map<BlockState, IBitBrush> second)
 	{
-		if (searchField.textboxKeyTyped(typedChar, keyCode))
-		{
-			refreshList();
-			searchText = searchField.getText();
-		}
-		else if (Keyboard.isKeyDown(Keyboard.KEY_C))
-		{
-			previewStackTranslation = Vec3d.ZERO;
-		}
-		else if (showSettings)
-		{
-			if (keyCode == Keyboard.KEY_ESCAPE || mc.gameSettings.keyBindInventory.isActiveAndMatches(keyCode))
-			{
-				showSettings = buttonSettings.selected = false;
-				updateButtons();
-			}
-		}
-		else
-		{
-			super.keyTyped(typedChar, keyCode);
-		}
+		return BitIOHelper.areSortedBitMapsIdentical(sortedMap(first), sortedMap(second));
 	}
-	
-	@Override
-	public void handleMouseInput() throws IOException
+
+	private Map<BlockState, IBitBrush> getBitMapManual()
 	{
-		super.handleMouseInput();
-		if (!previewStackBoxClicked)
-			bitMappingList.handleMouseInput();
-		
-		Pair<Vec3d, Float> pair = GuiHelper.scaleObjectWithMouseWheel(this, previewStackBox, previewStackTranslation, previewStackScale, 30.0F, 0.0F);
-		previewStackTranslation = pair.getLeft();
-		previewStackScale = pair.getRight();
+		if (designMode)
+			return stateToBitMapManual;
+		return selectedTab == 2 ? blockToBitMapAllBlocks : stateMode ? stateToBitMapManual : blockToBitMapManual;
 	}
-	
-	@Override
-	protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick)
+
+	private Map<BlockState, IBitBrush> getBitMapPermanent()
 	{
-		super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
-		if (!previewStackBoxClicked)
-			return;
-		
-		float deltaX = mouseInitialX - mouseX;
-		float deltaY = mouseInitialY - mouseY;
-		if (clickedMouseButton == 0)
-		{
-			mouseInitialX = mouseX;
-			mouseInitialY = mouseY;
-		}
-		Triple<Vec3d, Vec3d, Float> triple = GuiHelper.dragObject(clickedMouseButton, deltaX, deltaY,
-				previewStackTranslationInitial, previewStackRotation, previewStackScale, 30.0F, 4.5F, 4.5F, true);
-		previewStackTranslation = triple.getLeft();
-		previewStackRotation = triple.getMiddle();
-		previewStackScale = triple.getRight();
+		return designMode || stateMode ? stateToBitMapPermanent : blockToBitMapPermanent;
 	}
-	
-	@Override
-	public void updateScreen()
+
+	private boolean isResultsTabSelected()
 	{
-		super.updateScreen();
-		searchField.updateCursorCounter();
+		return designMode || selectedTab == 3;
 	}
-	
-	@Override
-	protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException
+
+	private static <V> LinkedHashMap<BlockState, V> sortedMap(Map<BlockState, V> map)
 	{
-		super.mouseClicked(mouseX, mouseY, mouseButton);
-		searchField.mouseClicked(mouseX, mouseY, mouseButton);
-		bitMappingList.mouseClicked(mouseX, mouseY, mouseButton);
-		previewStackBoxClicked = GuiHelper.isCursorInsideBox(previewStackBox, mouseX, mouseY);
-		mouseInitialX = mouseX;
-		mouseInitialY = mouseY;
-		previewStackTranslationInitial = new Vec3d(previewStackTranslation.x, previewStackTranslation.y, 0);
-		if (mc.player.inventory.getItemStack().isEmpty() && mouseButton == 2 && mc.player.capabilities.isCreativeMode && previewStackBoxClicked)
-		{
-			ItemStack previewStack = getPreviewStack();
-			if (previewStack.isEmpty())
-				return;
-			
-			ItemStack stack = previewStack.copy();
-			mc.player.inventory.setItemStack(stack);
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketCursorStack(stack));
-		}
+		LinkedHashMap<BlockState, V> sorted = new LinkedHashMap<>();
+		map.entrySet().stream()
+				.sorted(Comparator.comparing(entry -> stateSortKey(entry.getKey())))
+				.forEach(entry -> sorted.put(entry.getKey(), entry.getValue()));
+		return sorted;
 	}
-	
-	@Override
-	protected void mouseReleased(int mouseX, int mouseY, int state)
+
+	private static String stateSortKey(BlockState state)
 	{
-		super.mouseReleased(mouseX, mouseY, state);
-		bitMappingList.mouseReleased(mouseX, mouseY, state);
-		updateButtons();
-		mouseInitialX = 0;
-		mouseInitialY = 0;
-		previewStackBoxClicked = false;
+		Identifier id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+		return (id == null ? "" : id.toString()) + state;
 	}
-	
-	@Override
-	public void drawScreen(int mouseX, int mouseY, float partialTicks)
+
+	ItemStack getHeldStack()
 	{
-		drawDefaultBackground();
-		super.drawScreen(mouseX, mouseY, partialTicks);
-		if (previewStackBoxClicked)
-			return;
-		
-		renderHoveredToolTip(mouseX, mouseY);
-		for (int i = 0; i < bitMappingList.getSize(); i++)
-		{
-			GuiListBitMappingEntry entry = bitMappingList.getListEntry(i);
-			if (mouseY >= bitMappingList.top && mouseY <= bitMappingList.bottom)
-			{
-				RenderHelper.enableGUIStandardItemLighting();
-				int slotWidth = 19;
-				int k = bitMappingList.left + bitMappingList.width / 2 - bitMappingList.width / 2 + 5;
-				int l = bitMappingList.top + 4 + i * (bitMappingList.slotHeight) - bitMappingList.getAmountScrolled();
-				AxisAlignedBB slot = new AxisAlignedBB(k, l, -1, k + slotWidth, l + bitMappingList.slotHeight - 5, 1);
-				Vec3d mousePos = new Vec3d(mouseX, mouseY, 0);
-				if (slot.offset(38, 0, 0).contains(mousePos))
-				{
-					ArrayList<String> hoverTextList = new ArrayList<String>();
-					final String unmappedText = "The blockstate is currently mapped to nothing, as it cannot be chiseled.";
-					ArrayList<BitCount> bitCountArray = entry.getBitCountArray();
-					for (int j = 0; j < bitCountArray.size(); j++)
-					{
-						BitCount bitCount = bitCountArray.get(j);
-						IBitBrush bit = bitCount.getBit();
-						ItemStack bitStack = bit != null ? bit.getItemStack(1) : ItemStack.EMPTY;
-						boolean isAir = bit != null && bit.isAir();
-						String text = !bitStack.isEmpty() ? BitToolSettingsHelper.getBitName(bitStack) : (isAir ? "Empty / Air" : unmappedText);
-						if (!bitStack.isEmpty() || entry.isAir())
-						{
-							String text2 = TextFormatting.DARK_RED + (j == 0 ? "Bit:" : "	") + " " + TextFormatting.RESET;
-							if (bitCountArray.size() > 1)
-								text2 = (j == 0 ? "" : " ") + text2.replace("Bit:", "Bits:");
-							
-							text = text2 + text;
-							if (designMode || !entry.isInteractive())
-								text += " (" + bitCount.getCount() + ")";
-						}
-						if (!designMode && (buttonStates.selected ? stateToBitMapPermanent.containsKey(entry.getState())
-								: blockToBitMapPermanent.containsKey(entry.getState())))
-							text += TextFormatting.BLUE + " (manually mapped)";
-						
-						hoverTextList.add(text);
-					}
-					if (entry.getBitCountArray().isEmpty())
-					{
-						hoverTextList.add(unmappedText);
-					}
-					if (entry.isInteractive())
-					{
-						hoverTextList.add(!isShiftKeyDown() ? TextFormatting.AQUA + "  Hold SHIFT for usage instructions."
-								: TextFormatting.AQUA + "  - Click with bit or block on cursor to add mapping.");
-						if (isShiftKeyDown())
-						{
-							hoverTextList.add(TextFormatting.AQUA + "  - Shift click with empty cursor to map to air.");
-							hoverTextList.add(TextFormatting.AQUA + "  - Control click with empty cursor to remove mapping.");
-							hoverTextList.add(TextFormatting.AQUA + "  - Middle mouse click blocks or bits in creative mode to get stack.");
-						}
-					}
-					drawHoveringText(hoverTextList, mouseX, mouseY, mc.fontRenderer);
-				}
-				else if (slot.contains(mousePos))
-				{
-					boolean stateMode = designMode || buttonStates.selected;
-					drawHoveringText(Arrays.<String>asList(new String[] {TextFormatting.DARK_RED + (stateMode ? "State" : "Block")
-							+ ": " + TextFormatting.RESET + (stateMode ? entry.getState().toString()
-									: Block.REGISTRY.getNameForObject(entry.getState().getBlock()))}), mouseX, mouseY, mc.fontRenderer);
-				}
-				RenderHelper.disableStandardItemLighting();
-			}
-		}
-		
-		for (GuiButton button : buttonList)
-		{
-			if (!(button instanceof GuiButtonBase))
-				continue;
-			
-			GuiButtonBase buttonBase = (GuiButtonBase) button;
-			if (button.isMouseOver() && button.visible)
-				drawHoveringText(buttonBase.getHoverText(), mouseX, mouseY, mc.fontRenderer);
-		}
-		if (!designMode)
-		{
-			for (int i = 0; i < tabButtons.length; i++)
-			{
-				if (tabButtons[i].isMouseOver())
-					drawHoveringText(tabButtons[i].getHoverText(), mouseX, mouseY, mc.fontRenderer);
-			}
-		}
-		GlStateManager.enableLighting();
-		GlStateManager.enableDepth();
-		RenderHelper.enableStandardItemLighting();
+		return menu.getHeldStack();
 	}
-	
-	@Override
-	protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY)
+
+	ItemStack getCarriedStack()
 	{
-		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-		ClientHelper.bindTexture(GUI_TEXTURE);
-		int i = (width - xSize) / 2;
-		int j = (height - ySize) / 2;
+		return menu.getCarried();
+	}
+
+	void setCarriedStack(ItemStack stack)
+	{
+		menu.setCarried(stack);
+		PacketRegistration.sendToServer(new PacketCursorStack(stack));
+	}
+
+	IChiselAndBitsAPI api()
+	{
+		return api;
+	}
+
+	boolean isStateMode()
+	{
+		return designMode || stateMode;
+	}
+
+	boolean isCreative()
+	{
+		return minecraft.player != null && minecraft.player.getAbilities().instabuild;
+	}
+
+	@Override
+	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)
+	{
+		super.extractBackground(graphics, mouseX, mouseY, partialTick);
 		if (designMode)
 		{
-			drawTexturedModalRect(i + 12, j, 24, 0, xSize - 24, ySize);
+			graphics.blit(RenderPipelines.GUI_TEXTURED, GUI_TEXTURE, leftPos + 24, topPos,
+					24, 0, imageWidth - 24, imageHeight, 256, 256);
 		}
 		else
 		{
-			drawTexturedModalRect(i - 12, j, 0, 0, xSize, ySize);
+			graphics.blit(RenderPipelines.GUI_TEXTURED, GUI_TEXTURE, leftPos, topPos,
+					0, 0, imageWidth, imageHeight, 256, 256);
 		}
-		bitMappingList.drawScreen(mouseX, mouseY, partialTicks);
 	}
-	
+
 	@Override
-	protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY)
+	protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY)
 	{
-		GlStateManager.pushMatrix();
-		GlStateManager.translate(-guiLeft, -guiTop, 0);
-		GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
-		GlStateManager.disableLighting();
-		searchField.drawTextBox();
-		if (!searchField.isFocused() && searchField.getText().isEmpty())
-			fontRenderer.drawString("search", searchField.x, searchField.y, -10197916);
-		
+		graphics.text(font, Component.literal(designMode ? "Design" : TAB_NAMES[selectedTab]), 127, 7, 0xFF404040, false);
 		if (designMode)
-		{
-			fontRenderer.drawString("Design", getGuiLeft() + 103, guiTop + 8, 4210752);
-			fontRenderer.drawString(mc.player.inventory.getDisplayName().getUnformattedText(), guiLeft + 60, guiTop + ySize - 96 + 2, 4210752);
-		}
-		else
-		{
-			for (int i = 0; i < tabButtons.length; i++)
-			{
-				GuiButtonTab tab = tabButtons[i];
-				tab.renderIconStack();
-				if (tab.selected)
-					fontRenderer.drawString(TAB_HOVER_TEXT[i], getGuiLeft() + 103, guiTop + 7, 4210752);
-			}
-		}
+			graphics.text(font, playerInventoryTitle, 60, imageHeight - 94, 0xFF404040, false);
+
 		if (!designMode && showSettings)
 		{
-			GlStateManager.pushMatrix();
-			GlStateManager.translate(0, 0.5, 0);
-			fontRenderer.drawString("Map Per Tool", getGuiLeft() + 133, guiTop + 29, 4210752);
-			GlStateManager.popMatrix();
+			graphics.text(font, Component.literal("Map Per Tool"), 163, 29, 0xFF404040, false);
 		}
 		else
 		{
-			ItemStack previewStack = getPreviewStack();
-			if (!previewStack.isEmpty())
-			{
-				GL11.glEnable(GL11.GL_SCISSOR_TEST);
-				GuiHelper.glScissor((int) previewStackBox.minX, (int) previewStackBox.minY,
-						(int) (previewStackBox.maxX - previewStackBox.minX),
-						(int) (previewStackBox.maxY - previewStackBox.minY));
-				RenderHelper.enableGUIStandardItemLighting();
-				GlStateManager.pushMatrix();
-				GlStateManager.translate(0.5 + previewStackTranslation.x, previewStackTranslation.y, 0);
-				RenderState.renderStateModelIntoGUI(null, RenderState.getItemModelWithOverrides(previewStack), previewStack, false,
-						guiLeft + 167, guiTop + 61, (float) previewStackRotation.x,
-						(float) previewStackRotation.y, previewStackScale);
-				GlStateManager.popMatrix();
-				RenderHelper.disableStandardItemLighting();
-				GuiHelper.glScissorDisable();
-			}
+			ItemStack stack = getPreviewStack();
+			if (stack.isEmpty())
+				graphics.textWithWordWrap(font, Component.literal("No Preview Available"), 148, 58, 70, 0xFF404040);
 			else
+				extractPreview(graphics, stack);
+		}
+
+		if (bitMappingList != null && bitMappingList.size() == 0)
+			graphics.textWithWordWrap(font, Component.literal("No " + (isStateMode() ? "States" : "Blocks") + " Found"),
+					53, 58, 60, 0xFF404040);
+	}
+
+	private void extractPreview(GuiGraphicsExtractor graphics, ItemStack stack)
+	{
+		TrackingItemStackRenderState renderState = new TrackingItemStackRenderState();
+		minecraft.getItemModelResolver().updateForTopItem(renderState, stack, ItemDisplayContext.NONE,
+				minecraft.level, minecraft.player, 0);
+		if (renderState.isEmpty())
+			return;
+
+		ItemStackRenderStateAccessor accessor = (ItemStackRenderStateAccessor) (Object) renderState;
+		ItemTransform transform = new ItemTransform(
+				new Vector3f(previewRotationX, previewRotationY, 0.0F), new Vector3f(), new Vector3f(1.0F));
+		for (int layer = 0; layer < accessor.extrabitmanipulation$getActiveLayerCount(); layer++)
+			accessor.extrabitmanipulation$getLayers()[layer].setItemTransform(transform);
+
+		graphics.enableScissor(PREVIEW_X, PREVIEW_Y, PREVIEW_X + PREVIEW_WIDTH, PREVIEW_Y + PREVIEW_HEIGHT);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(PREVIEW_X + PREVIEW_WIDTH / 2.0F + previewTranslationX,
+				PREVIEW_Y + PREVIEW_HEIGHT / 2.0F + previewTranslationY);
+		graphics.pose().scale(previewScale, previewScale);
+		graphics.guiRenderState.addItem(new GuiItemRenderState(new Matrix3x2f(graphics.pose()), renderState,
+				-8, -8, graphics.scissorStack.peek()));
+		graphics.pose().popMatrix();
+		graphics.disableScissor();
+	}
+
+	@Override
+	protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY)
+	{
+		if (!previewDragging && bitMappingList != null)
+		{
+			GuiListBitMappingEntry entry = bitMappingList.entryAt(mouseX, mouseY);
+			if (entry != null)
 			{
-				fontRenderer.drawSplitString("No Preview   Available", getGuiLeft() + 131, guiTop + 63, 60, 4210752);
+				if (entry.isOverBit(mouseX, mouseY))
+				{
+					graphics.setComponentTooltipForNextFrame(font, bitTooltip(entry), mouseX, mouseY);
+					return;
+				}
+				if (entry.isOverState(mouseX, mouseY))
+				{
+					String name = isStateMode() ? entry.getState().toString()
+							: String.valueOf(BuiltInRegistries.BLOCK.getKey(entry.getState().getBlock()));
+					graphics.setTooltipForNextFrame(font,
+							Component.literal((isStateMode() ? "State: " : "Block: ") + name), mouseX, mouseY);
+					return;
+				}
 			}
 		}
-		if (bitMappingList.getSize() == 0)
-			fontRenderer.drawSplitString("No " + (designMode || buttonStates.selected ? "States" : "Blocks") 
-					+ "      Found", getGuiLeft() + 31, guiTop + 63, 60, 4210752);
-		
-		RenderHelper.enableGUIStandardItemLighting();
-		ItemStack stack = mc.player.inventory.getItemStack();
-		GlStateManager.translate(0.0F, 0.0F, 32.0F);
-		zLevel = 800.0F;
-		itemRender.zLevel = 800.0F;
-		FontRenderer font = null;
-		if (!stack.isEmpty())
-			font = stack.getItem().getFontRenderer(stack);
-		
-		if (font == null)
-			font = fontRenderer;
-		
-		int x = mouseX - 8;
-		int y = mouseY - 8;
-		itemRender.renderItemAndEffectIntoGUI(stack, x, y);
-		itemRender.renderItemOverlayIntoGUI(font, stack, x, y, null);
-		zLevel = 0.0F;
-		itemRender.zLevel = 0.0F;
-		GlStateManager.popMatrix();
+		super.extractTooltip(graphics, mouseX, mouseY);
 	}
-	
+
+	private List<Component> bitTooltip(GuiListBitMappingEntry entry)
+	{
+		List<Component> lines = new ArrayList<>();
+		for (BitCount bitCount : entry.getBitCountArray())
+		{
+			IBitBrush bit = bitCount.getBit();
+			ItemStack bitStack = bit == null ? ItemStack.EMPTY : bit.getItemStack(1);
+			String name = !bitStack.isEmpty() ? BitToolSettingsHelper.getBitName(bitStack)
+					: bit != null && bit.isAir() ? "Empty / Air" : "Unmapped / unchiselable";
+			String count = designMode || !entry.isInteractive() ? " (" + bitCount.getCount() + ")" : "";
+			lines.add(Component.literal("Bit: " + name + count)
+					.withStyle(ChatFormatting.DARK_RED));
+		}
+		if (entry.getBitCountArray().isEmpty())
+			lines.add(Component.literal("Unmapped / unchiselable").withStyle(ChatFormatting.DARK_RED));
+		if (entry.isManuallyMapped())
+			lines.add(Component.literal("Manually mapped").withStyle(ChatFormatting.BLUE));
+		if (entry.isInteractive())
+		{
+			lines.add(Component.literal("Click with a bit or block to map").withStyle(ChatFormatting.AQUA));
+			lines.add(Component.literal("Shift-click empty: map to air").withStyle(ChatFormatting.AQUA));
+			lines.add(Component.literal("Ctrl-click empty: remove mapping").withStyle(ChatFormatting.AQUA));
+			lines.add(Component.literal("Creative middle-click: pick stack").withStyle(ChatFormatting.AQUA));
+		}
+		return lines;
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event)
+	{
+		if (showSettings && (event.isEscape() || minecraft.options.keyInventory.matches(event)))
+		{
+			showSettings = false;
+			updateButtons();
+			return true;
+		}
+		if (!searchField.isFocused() && event.key() == com.mojang.blaze3d.platform.InputConstants.KEY_C)
+		{
+			previewTranslationX = previewTranslationY = 0.0F;
+			return true;
+		}
+		return super.keyPressed(event);
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick)
+	{
+		if (!showSettings && isOverPreview(event.x(), event.y()))
+		{
+			if (event.button() == 2 && getCarriedStack().isEmpty()
+					&& minecraft.player.getAbilities().instabuild && !getPreviewStack().isEmpty())
+			{
+				ItemStack stack = getPreviewStack().copy();
+				stack.setCount(Math.min(stack.getMaxStackSize(), 64));
+				setCarriedStack(stack);
+				return true;
+			}
+			if (event.button() == 0 || event.button() == 1)
+			{
+				previewDragging = true;
+				previewDragButton = event.button();
+				previewDragStartX = event.x();
+				previewDragStartY = event.y();
+				previewDragTranslationX = previewTranslationX;
+				previewDragTranslationY = previewTranslationY;
+				return true;
+			}
+		}
+		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY)
+	{
+		if (!previewDragging)
+			return super.mouseDragged(event, dragX, dragY);
+
+		double deltaX = previewDragStartX - event.x();
+		double deltaY = previewDragStartY - event.y();
+		if (previewDragButton == 0)
+		{
+			previewDragStartX = event.x();
+			previewDragStartY = event.y();
+			if (event.hasShiftDown() || event.hasControlDown())
+				previewScale = BitMappingViewState.clampScale(previewScale + (float) (deltaY * 0.05F * previewScale));
+			else
+			{
+				previewRotationX = Mth.clamp(previewRotationX - (float) (deltaY / previewScale * 4.5F), -90.0F, 90.0F);
+				previewRotationY -= (float) (deltaX / previewScale * 4.5F);
+			}
+		}
+		else
+		{
+			previewTranslationX = previewDragTranslationX - (float) deltaX;
+			previewTranslationY = previewDragTranslationY - (float) deltaY;
+		}
+		return true;
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event)
+	{
+		if (previewDragging)
+		{
+			previewDragging = false;
+			updateButtons();
+			return true;
+		}
+		return super.mouseReleased(event);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount)
+	{
+		if (!showSettings && verticalAmount != 0.0D && isOverPreview(mouseX, mouseY))
+		{
+			float oldScale = previewScale;
+			previewScale = BitMappingViewState.clampScale(previewScale + (float) (verticalAmount * 0.1F * previewScale));
+			if (previewScale != oldScale)
+			{
+				float centerX = leftPos + PREVIEW_X + PREVIEW_WIDTH / 2.0F + previewTranslationX;
+				float centerY = topPos + PREVIEW_Y + PREVIEW_HEIGHT / 2.0F + previewTranslationY;
+				float factor = previewScale / oldScale - 1.0F;
+				previewTranslationX -= (float) (mouseX - centerX) * factor;
+				previewTranslationY -= (float) (mouseY - centerY) * factor;
+			}
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+	}
+
+	private boolean isOverPreview(double mouseX, double mouseY)
+	{
+		return mouseX >= leftPos + PREVIEW_X && mouseX < leftPos + PREVIEW_X + PREVIEW_WIDTH
+				&& mouseY >= topPos + PREVIEW_Y && mouseY < topPos + PREVIEW_Y + PREVIEW_HEIGHT;
+	}
+
 	private ItemStack getPreviewStack()
 	{
 		return !designMode && isResultsTabSelected() ? previewResultStack : previewStack;
 	}
-	
+
 	@Override
-	protected void actionPerformed(GuiButton button) throws IOException
+	protected void containerTick()
 	{
-		if (designMode)
+		if (minecraft.player == null || !menu.stillValid(minecraft.player))
 		{
-			if (button.id == 0)
-			{
-				BitInventoryHelper.setHeldDesignStack(mc.player, previewStack);
-				stateToBitMapPermanent.clear();
-				initDesignMode();
-				constructManualMaps();
-				refreshList();
-				ExtraBitManipulation.packetNetwork.sendToServer(new PacketSetDesign(previewStack));
-			}
-			else
-			{
-				super.actionPerformed(button);
-			}
+			onClose();
 			return;
 		}
-		int id = button.id;
-		if (id >= 0 && id <= 5)
-		{
-			if (id > 3)
-			{
-				stateMauallySelected = id == 4;
-				selectButtonStatesBlocks(stateMauallySelected);
-				constructManualMaps();
-				refreshList();
-			}
-			else
-			{
-				if (getSelectedTab() == id)
-					return;
-				
-				boolean allBlocksPrev = tabButtons[2].selected;
-				boolean resultsPrev = isResultsTabSelected();
-				for (GuiButtonTab tab : tabButtons)
-					tab.selected = tab.id == id;
-				
-				savedTab = id;
-				boolean allBlocks = tabButtons[2].selected;
-				boolean results = isResultsTabSelected();
-				buttonStates.enabled = !allBlocks;
-				buttonBlocks.enabled = !results;
-				if (allBlocks)
-				{
-					selectButtonStatesBlocks(false);
-				}
-				else if (allBlocksPrev && stateMauallySelected)
-				{
-					selectButtonStatesBlocks(true);
-				}
-				if (results)
-				{
-					selectButtonStatesBlocks(true);
-				}
-				else if (resultsPrev && !stateMauallySelected)
-				{
-					selectButtonStatesBlocks(false);
-				}
-				if (allBlocksPrev != allBlocks)
-					constructManualMaps();
-				
-				refreshList();
-			}
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketSetTabAndStateBlockButton(getSelectedTab(), stateMauallySelected));
-		}
-		else if (id == 7)
-		{
-			showSettings ^= true;
-			buttonSettings.selected = showSettings;
-			updateButtons();
-		}
-		else if (id == 8)
-		{
-			bitMapPerTool ^= true;
-			buttonBitMapPerTool.selected = bitMapPerTool;
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketBitMappingsPerTool(bitMapPerTool));
-		}
-		else if (id == 9)
-		{
-			ItemStack stack = getHeldStack();
-			overwriteStackBitMappings(stack, Configs.modelBlockToBitMap, NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
-			overwriteStackBitMappings(stack, Configs.modelStateToBitMap, NBTKeys.STATE_TO_BIT_MAP_PERMANENT);
-		}
-		else if (id == 10 || id == 11)
-		{
-			Configs.modelBlockToBitMapEntryStrings = id == 10 ? overwriteConfigMapWithStackMap(Configs.modelBlockToBitMap, NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT)
-					: ConfigHandlerExtraBitManipulation.BLOCK_TO_BIT_MAP_DEFAULT_VALUES;
-			Configs.modelStateToBitMapEntryStrings = id == 10 ? overwriteConfigMapWithStackMap(Configs.modelStateToBitMap, NBTKeys.STATE_TO_BIT_MAP_PERMANENT)
-					: ConfigHandlerExtraBitManipulation.STATE_TO_BIT_MAP_DEFAULT_VALUES;
-			if (id == 11)
-			{
-				BitToolSettingsHelper.setBitMapProperty(true, Configs.modelStateToBitMapEntryStrings);
-				BitToolSettingsHelper.setBitMapProperty(false, Configs.modelBlockToBitMapEntryStrings);
-			}
-			Configs.initModelingBitMaps();
-		}
-		else if (id == 12)
-		{
-			BitIOHelper.clearAllBitMapsFromNbt(getHeldStack());
-			ExtraBitManipulation.packetNetwork.sendToServer(new PacketClearStackBitMappings());
-		}
-		else
-		{
-			super.actionPerformed(button);
-			return;
-		}
-		if (id >= 8)
-			setWorldAndResolution(mc, width, height);
+		super.containerTick();
 	}
-	
-	private void initDesignMode()
-	{
-		stateMap = new HashMap<IBlockState, Integer>();
-		stateArray = new IBlockState[16][16][16];
-		IBitAccess pattern = api.createBitItem(getHeldStack());
-		if (pattern == null)
-			pattern = api.createBitItem(ItemStack.EMPTY);
-		
-		for (int i = 0; i < 16; i++)
-		{
-			for (int j = 0; j < 16; j++)
-			{
-				for (int k = 0; k < 16; k++)
-				{
-					@SuppressWarnings("null")
-					IBitBrush bit = pattern.getBitAt(i, j, k);
-					IBlockState state = bit.getState();
-					stateArray[i][j][k] = state;
-					if (!bit.isAir())
-						stateMap.put(state, 1 + (stateMap.containsKey(state) ? stateMap.get(state) : 0));
-				}
-			}
-		}
-		constructStateToBitCountArray();
-	}
-	
-	private void overwriteStackBitMappings(ItemStack stack, Map<IBlockState, IBitBrush> bitMap, String key)
-	{
-		BitIOHelper.writeStateToBitMapToNBT(stack, key, bitMap, Configs.saveStatesById);
-		ExtraBitManipulation.packetNetwork.sendToServer(new PacketOverwriteStackBitMappings(bitMap, key, Configs.saveStatesById));
-	}
-	
-	private String[] overwriteConfigMapWithStackMap(Map<IBlockState, IBitBrush> bitMap, String key)
-	{
-		String[] entryStrings = BitIOHelper.getEntryStringsFromModelBitMap(BitIOHelper.readStateToBitMapFromNBT(api, getHeldStack(), key));
-		BitToolSettingsHelper.setBitMapProperty(bitMap.equals(Configs.modelStateToBitMap), entryStrings);
-		return entryStrings;
-	}
-	
-	private int getSelectedTab()
-	{
-		for (GuiButtonTab tab : tabButtons)
-		{
-			if (tab.selected)
-				return tab.id;
-		}
-		return 0;
-	}
-	
-	private void selectButtonStatesBlocks(boolean selectStates)
-	{
-		buttonStates.selected = selectStates;
-		buttonBlocks.selected = !selectStates;
-	}
-	
 }

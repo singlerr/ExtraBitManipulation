@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "group": "extrabitmanipulation",
+  "pattern": [" H", "I "],
+  "key": {
+    "H": "extrabitmanipulation:sculpting_loop_head",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "count": 1,
+    "id": "extrabitmanipulation:sculpting_loop"
+  }
+}

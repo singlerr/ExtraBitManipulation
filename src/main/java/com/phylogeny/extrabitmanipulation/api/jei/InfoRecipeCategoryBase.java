@@ -1,68 +1,99 @@
 package com.phylogeny.extrabitmanipulation.api.jei;
 
-import javax.annotation.Nullable;
+import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
+import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.recipe.IFocusGroup;
+import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.category.IRecipeCategory;
+import mezz.jei.api.recipe.types.IRecipeType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 
-import mezz.jei.api.IGuiHelper;
-import mezz.jei.api.gui.IDrawable;
-import mezz.jei.api.gui.IGuiItemStackGroup;
-import mezz.jei.api.gui.IRecipeLayout;
-import mezz.jei.api.ingredients.IIngredients;
-import mezz.jei.api.recipe.IRecipeCategory;
-import mezz.jei.api.recipe.IRecipeWrapper;
-
-import com.phylogeny.extrabitmanipulation.reference.Reference;
-
-public abstract class InfoRecipeCategoryBase<T extends IRecipeWrapper> implements IRecipeCategory
+public abstract class InfoRecipeCategoryBase<T extends InfoRecipeBase> implements IRecipeCategory<T>
 {
-	private final IDrawable background, icon;
-	private final String localizedName;
-	private final int recipeWidth, recipeHeight;
-	
-	public InfoRecipeCategoryBase(IGuiHelper guiHelper, IDrawable icon, String name, int width, int height)
+	private final IRecipeType<T> recipeType;
+	private final IDrawable icon;
+	private final Component title;
+	private final int width;
+	private final int height;
+
+	protected InfoRecipeCategoryBase(IRecipeType<T> recipeType, IDrawable icon, JeiInfoMetadata.InfoType infoType,
+			int width, int height)
 	{
-		recipeWidth = width;
-		recipeHeight = height;
-		background = guiHelper.createBlankDrawable(recipeWidth, recipeHeight);
-		localizedName = Translator.translateToLocal("jei." + Reference.MOD_ID + ".category." + name);
+		this.recipeType = recipeType;
 		this.icon = icon;
+		this.title = Component.translatable(InfoRecipeBase.translationKey("category." + infoType.path()));
+		this.width = width;
+		this.height = height;
 	}
-	
+
 	@Override
-	public String getTitle()
+	public final IRecipeType<T> getRecipeType()
 	{
-		return localizedName;
+		return recipeType;
 	}
-	
-	@Nullable
+
 	@Override
-	public IDrawable getIcon()
+	public final Component getTitle()
+	{
+		return title;
+	}
+
+	@Override
+	public final int getWidth()
+	{
+		return width;
+	}
+
+	@Override
+	public final int getHeight()
+	{
+		return height;
+	}
+
+	@Override
+	public final IDrawable getIcon()
 	{
 		return icon;
 	}
-	
+
 	@Override
-	public IDrawable getBackground()
+	public final void setRecipe(IRecipeLayoutBuilder builder, T recipe, IFocusGroup focuses)
 	{
-		return background;
+		builder.addInputSlot(getSlotPosX() + 1, 1)
+				.setStandardSlotBackground()
+				.addItemStacks(recipe.itemStacks());
+		builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT)
+				.addItemStacks(recipe.itemStacks());
 	}
-	
-	@Override
-	public void setRecipe(IRecipeLayout recipeLayout, IRecipeWrapper recipeWrapper, IIngredients ingredients)
-	{
-		IGuiItemStackGroup guiItemStacks = recipeLayout.getItemStacks();
-		guiItemStacks.init(0, true, getSlotPosX(), 0);
-		guiItemStacks.set(ingredients);
-	}
-	
+
 	protected int getSlotPosX()
 	{
 		return 47;
 	}
-	
+
 	@Override
-	public String getModName()
+	public final void draw(T recipe, IRecipeSlotsView recipeSlotsView, GuiGraphicsExtractor graphics,
+			double mouseX, double mouseY)
 	{
-		return Reference.MOD_NAME;
+		recipe.draw(graphics);
 	}
-	
+
+	@Override
+	public final void getTooltip(ITooltipBuilder tooltip, T recipe, IRecipeSlotsView recipeSlotsView,
+			double mouseX, double mouseY)
+	{
+		if (recipe.isOverImage(mouseX, mouseY))
+			tooltip.addAll(recipe.tooltipLines());
+	}
+
+	@Override
+	public final @Nullable Identifier getIdentifier(T recipe)
+	{
+		return recipe.identifier();
+	}
 }

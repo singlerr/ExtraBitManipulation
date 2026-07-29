@@ -1,185 +1,212 @@
 package com.phylogeny.extrabitmanipulation.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonBase;
+import com.phylogeny.extrabitmanipulation.mixin.client.GuiRenderStateAccessor;
 import java.util.List;
-
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.MutableTriple;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
+import org.joml.Matrix3x2f;
 
-import com.phylogeny.extrabitmanipulation.client.gui.button.GuiButtonBase;
-
-public class GuiHelper
+@Environment(EnvType.CLIENT)
+public final class GuiHelper
 {
-	
-	private static Minecraft getMinecraft()
+	private static double pendingScroll;
+
+	private GuiHelper() {}
+
+	private static Minecraft minecraft()
 	{
-		return Minecraft.getMinecraft();
+		return Minecraft.getInstance();
 	}
-	
+
 	public static void glScissor(int x, int y, int width, int height)
 	{
-		GL11.glEnable(GL11.GL_SCISSOR_TEST);
-		int scaleFactor = getScaleFactor();
-		GL11.glScissor(x * scaleFactor, getMinecraft().displayHeight - (y + height) * scaleFactor, width * scaleFactor, height * scaleFactor);
+		int scale = getScaleFactor();
+		int windowHeight = minecraft().getWindow().getHeight();
+		RenderSystem.enableScissorForRenderTypeDraws(
+				x * scale, windowHeight - (y + height) * scale, width * scale, height * scale);
 	}
-	
+
 	public static void glScissorDisable()
 	{
-		GL11.glDisable(GL11.GL_SCISSOR_TEST);
+		RenderSystem.disableScissorForRenderTypeDraws();
 	}
-	
+
 	public static int getScaleFactor()
 	{
-		return (new ScaledResolution(getMinecraft())).getScaleFactor();
+		return minecraft().getWindow().getGuiScale();
 	}
-	
-	public static GuiScreen getOpenGui()
+
+	public static Screen getOpenGui()
 	{
-		return getMinecraft().currentScreen;
+		return minecraft().gui.screen();
 	}
-	
-	public static boolean isCursorInsideBox(AxisAlignedBB box, int mouseX, int mouseY)
+
+	public static boolean isCursorInsideBox(AABB box, int mouseX, int mouseY)
 	{
-		return box.grow(1).contains(new Vec3d(mouseX, mouseY, 0));
+		return box.inflate(1.0D).contains(mouseX, mouseY, 0.0D);
 	}
-	
+
+	public static void drawRect(GuiGraphicsExtractor graphics,
+			double left, double top, double right, double bottom, int color)
+	{
+		graphics.fill((int) left, (int) top, (int) right, (int) bottom, color);
+	}
+
+	/** Legacy immediate-style adapter; it appends to the current 26.2 GUI render state. */
 	public static void drawRect(double left, double top, double right, double bottom, int color)
 	{
-		Tessellator tessellator = Tessellator.getInstance();
-		BufferBuilder buffer = tessellator.getBuffer();
-		GlStateManager.enableBlend();
-		GlStateManager.disableTexture2D();
-		GlStateManager.tryBlendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
-				GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-		GlStateManager.color((color >> 16 & 255) / 255.0F, (color >> 8 & 255) / 255.0F, (color & 255) / 255.0F, (color >> 24 & 255) / 255.0F);
-		buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION);
-		buffer.pos(left, bottom, 0.0D).endVertex();
-		buffer.pos(right, bottom, 0.0D).endVertex();
-		buffer.pos(right, top, 0.0D).endVertex();
-		buffer.pos(left, top, 0.0D).endVertex();
-		tessellator.draw();
-		GlStateManager.enableTexture2D();
-		GlStateManager.disableBlend();
+		guiRenderState().addGuiElement(new ColoredRectangleRenderState(
+				RenderPipelines.GUI, TextureSetup.noTexture(), new Matrix3x2f(),
+				(int) left, (int) top, (int) right, (int) bottom, color, color, null));
 	}
-	
+
+	public static void drawTexturedRect(GuiGraphicsExtractor graphics,
+			double left, double top, double right, double bottom)
+	{
+		Identifier texture = requireBoundTexture();
+		graphics.blit(RenderPipelines.GUI_TEXTURED, texture, (int) left, (int) top,
+				0.0F, 0.0F, (int) (right - left), (int) (bottom - top), 1, 1, 1, 1);
+	}
+
+	/** Legacy bind-then-draw adapter backed by a BlitRenderState rather than GL state. */
 	public static void drawTexturedRect(double left, double top, double right, double bottom)
 	{
-		GlStateManager.enableBlend();
-		GlStateManager.tryBlendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-		GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-		GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-		Tessellator t = Tessellator.getInstance();
-		BufferBuilder buffer = t.getBuffer();
-		buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
-		buffer.pos(left, top, 0).tex(0, 0).endVertex();
-		buffer.pos(left, bottom, 0).tex(0, 1).endVertex();
-		buffer.pos(right, bottom, 0).tex(1, 1).endVertex();
-		buffer.pos(right, top, 0).tex(1, 0).endVertex();
-		t.draw();
-		GlStateManager.disableBlend();
+		AbstractTexture texture = minecraft().getTextureManager().getTexture(requireBoundTexture());
+		TextureSetup setup = TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler());
+		guiRenderState().addGuiElement(new BlitRenderState(RenderPipelines.GUI_TEXTURED, setup,
+				new Matrix3x2f(), (int) left, (int) top, (int) right, (int) bottom,
+				0.0F, 1.0F, 0.0F, 1.0F, 0xFFFFFFFF, null));
 	}
-	
-	public static void drawHoveringTextForButtons(GuiScreen gui, List<GuiButton> buttonList, int mouseX, int mouseY)
+
+	public static void drawHoveringTextForButtons(GuiGraphicsExtractor graphics,
+			List<? extends AbstractWidget> buttons, int mouseX, int mouseY)
 	{
-		for (GuiButton button : buttonList)
+		for (AbstractWidget button : buttons)
 		{
-			if (!(button instanceof GuiButtonBase))
-				continue;
-			
-			if (button.isMouseOver() && button.visible)
+			if (button instanceof GuiButtonBase base && button.visible && button.isHovered())
 			{
-				List<String> text = ((GuiButtonBase) button).getHoverText();
+				List<Component> text = base.getHoverText().stream()
+						.map(line -> (Component) Component.literal(line)).toList();
 				if (!text.isEmpty())
-					gui.drawHoveringText(text, mouseX, mouseY);
-				
-				break;
+					graphics.setComponentTooltipForNextFrame(minecraft().font, text, mouseX, mouseY);
+				return;
 			}
 		}
 	}
-	
+
 	public static Pair<Float, Boolean> changeScale(float scale, float amount, float max)
 	{
 		amount *= scale;
-		float previewStackInitialScale = scale;
+		float initial = scale;
 		scale += amount;
-		if (scale < 0.1)
-		{
-			scale = 0.1F;
-			return new ImmutablePair<Float, Boolean>(previewStackInitialScale, true);
-		}
-		if (scale > max)
-		{
-			scale = max;
-			return new ImmutablePair<Float, Boolean>(previewStackInitialScale, true);
-		}
-		return new ImmutablePair<Float, Boolean>(scale, false);
+		if (scale < 0.1F || scale > max)
+			return new ImmutablePair<>(initial, true);
+		return new ImmutablePair<>(scale, false);
 	}
 
-	public static Triple<Vec3d, Vec3d, Float> dragObject(int clickedMouseButton, float deltaX, float deltaY, Vec3d translationInitialVec,
-			Vec3d rotationVec, float scale, float scaleMax, float rotationMultiplierX, float rotationMultiplierY, boolean affectRotation)
+	public static Triple<Vec3, Vec3, Float> dragObject(int clickedMouseButton, float deltaX, float deltaY,
+			Vec3 translationInitialVec, Vec3 rotationVec, float scale, float scaleMax,
+			float rotationMultiplierX, float rotationMultiplierY, boolean affectRotation)
 	{
-		MutableTriple<Vec3d, Vec3d, Float> triple = new MutableTriple<Vec3d, Vec3d, Float>(translationInitialVec, rotationVec, scale);
+		MutableTriple<Vec3, Vec3, Float> result =
+				new MutableTriple<>(translationInitialVec, rotationVec, scale);
 		if (clickedMouseButton == 0)
 		{
-			if (GuiScreen.isShiftKeyDown() || GuiScreen.isCtrlKeyDown())
+			if (minecraft().hasShiftDown() || minecraft().hasControlDown())
 			{
-				triple.setRight(changeScale(scale, deltaY * 0.05F, scaleMax).getLeft());
+				result.setRight(changeScale(scale, deltaY * 0.05F, scaleMax).getLeft());
 			}
 			else if (affectRotation)
 			{
-				double angleX = rotationVec.x - (deltaY / scale) * rotationMultiplierX;
-				double angleY = rotationVec.y - (deltaX / scale) * rotationMultiplierY;
-				if (angleX < -90 || angleX > 90)
-					angleX = 90 * (angleX > 0 ? 1 : -1);
-				
-				triple.setMiddle(new Vec3d(angleX, angleY, 0));
+				double angleX = rotationVec.x - deltaY / scale * rotationMultiplierX;
+				double angleY = rotationVec.y - deltaX / scale * rotationMultiplierY;
+				angleX = Math.clamp(angleX, -90.0D, 90.0D);
+				result.setMiddle(new Vec3(angleX, angleY, 0.0D));
 			}
 		}
 		else if (clickedMouseButton == 1)
 		{
-			triple.setLeft(new Vec3d(translationInitialVec.x - deltaX, translationInitialVec.y - deltaY, 0));
+			result.setLeft(new Vec3(
+					translationInitialVec.x - deltaX, translationInitialVec.y - deltaY, 0.0D));
 		}
-		return triple;
+		return result;
 	}
 
-	public static Pair<Vec3d, Float> scaleObjectWithMouseWheel(GuiScreen screen, AxisAlignedBB box,
-			Vec3d translationVec, float scale, float scaleMax, float yOffset)
+	public static Pair<Vec3, Float> scaleObjectWithMouseWheel(Screen screen, AABB box,
+			Vec3 translationVec, float scale, float scaleMax, float yOffset)
 	{
-		MutablePair<Vec3d, Float> pair = new MutablePair<Vec3d, Float>(translationVec, scale);
-		if (Mouse.getEventDWheel() == 0)
-			return pair;
-		
-		int mouseX = Mouse.getEventX() * screen.width / screen.mc.displayWidth;
-		int mouseY = screen.height - Mouse.getEventY() * screen.height / screen.mc.displayHeight - 1;
-		if (!GuiHelper.isCursorInsideBox(box, mouseX, mouseY))
-			return pair;
-		
-		float amount = Mouse.getEventDWheel();
-		Pair<Float, Boolean> scaleNew = changeScale(scale, amount * 0.005F, scaleMax);
-		if (scaleNew.getRight())
-			return pair;
-		
-		pair.setRight(scaleNew.getLeft());
-		float x = mouseX - (int) (translationVec.x + (box.maxX + box.minX) * 0.5F);
-		float y = mouseY - (int) (translationVec.y + yOffset + (box.maxY + box.minY) * 0.5F);
-		float offset = (amount / -30) * 0.15F;
-		pair.setLeft(translationVec.addVector(x * offset, y * offset, 0));
-		return pair;
+		return scaleObjectWithMouseWheel(screen, box, translationVec, scale, scaleMax, yOffset,
+				consumeScroll());
 	}
-	
+
+	public static Pair<Vec3, Float> scaleObjectWithMouseWheel(Screen screen, AABB box,
+			Vec3 translationVec, float scale, float scaleMax, float yOffset, double scrollDelta)
+	{
+		MutablePair<Vec3, Float> result = new MutablePair<>(translationVec, scale);
+		if (scrollDelta == 0.0D)
+			return result;
+
+		double mouseX = minecraft().mouseHandler.getScaledXPos(minecraft().getWindow());
+		double mouseY = minecraft().mouseHandler.getScaledYPos(minecraft().getWindow());
+		if (!isCursorInsideBox(box, (int) mouseX, (int) mouseY))
+			return result;
+
+		float amount = (float) scrollDelta;
+		Pair<Float, Boolean> changed = changeScale(scale, amount * 0.005F, scaleMax);
+		if (changed.getRight())
+			return result;
+
+		result.setRight(changed.getLeft());
+		float x = (float) (mouseX - (translationVec.x + (box.maxX + box.minX) * 0.5D));
+		float y = (float) (mouseY - (translationVec.y + yOffset + (box.maxY + box.minY) * 0.5D));
+		float offset = amount / -30.0F * 0.15F;
+		result.setLeft(translationVec.add(x * offset, y * offset, 0.0D));
+		return result;
+	}
+
+	public static void recordScroll(double amount)
+	{
+		pendingScroll += amount;
+	}
+
+	private static double consumeScroll()
+	{
+		double amount = pendingScroll;
+		pendingScroll = 0.0D;
+		return amount;
+	}
+
+	private static Identifier requireBoundTexture()
+	{
+		Identifier texture = ClientHelper.getBoundTexture();
+		if (texture == null)
+			throw new IllegalStateException("drawTexturedRect called before ClientHelper.bindTexture");
+		return texture;
+	}
+
+	private static GuiRenderState guiRenderState()
+	{
+		return ((GuiRenderStateAccessor) minecraft().gui).extrabitmanipulation$getGuiRenderState();
+	}
 }

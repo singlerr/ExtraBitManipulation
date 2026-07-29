@@ -1,122 +1,146 @@
 package com.phylogeny.extrabitmanipulation.api.jei;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
-import mezz.jei.api.IGuiHelper;
-import mezz.jei.api.IJeiRuntime;
-import mezz.jei.api.IModPlugin;
-import mezz.jei.api.IModRegistry;
-import mezz.jei.api.JEIPlugin;
-import mezz.jei.api.recipe.IRecipeCategoryRegistration;
-import mod.chiselsandbits.core.ChiselsAndBits;
-import mod.chiselsandbits.registry.ModItems;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.oredict.OreDictionary;
-
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.api.jei.armor.ChiseledArmorInfoRecipe;
 import com.phylogeny.extrabitmanipulation.api.jei.armor.ChiseledArmorInfoRecipeCategory;
-import com.phylogeny.extrabitmanipulation.api.jei.armor.ChiseledArmorInfoRecipeHandler;
 import com.phylogeny.extrabitmanipulation.api.jei.model.ModelInfoRecipe;
 import com.phylogeny.extrabitmanipulation.api.jei.model.ModelInfoRecipeCategory;
-import com.phylogeny.extrabitmanipulation.api.jei.model.ModelInfoRecipeHandler;
 import com.phylogeny.extrabitmanipulation.api.jei.shape.ShapeInfoRecipe;
 import com.phylogeny.extrabitmanipulation.api.jei.shape.ShapeInfoRecipeCategory;
-import com.phylogeny.extrabitmanipulation.api.jei.shape.ShapeInfoRecipeHandler;
-import com.phylogeny.extrabitmanipulation.init.BlocksExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.init.ItemsExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.reference.Reference;
+import java.util.ArrayList;
+import java.util.List;
+import mezz.jei.api.IModPlugin;
+import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.recipe.types.IRecipeType;
+import mezz.jei.api.registration.IRecipeCategoryRegistration;
+import mezz.jei.api.registration.IRecipeRegistration;
+import mezz.jei.api.runtime.IJeiRuntime;
+import mod.chiselsandbits.registry.ModItems;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
-@JEIPlugin
-public class JustEnoughItemsPlugin implements IModPlugin
+@JeiPlugin
+public final class JustEnoughItemsPlugin implements IModPlugin
 {
+	private static final Identifier PLUGIN_UID = ExtraBitManipulation.id("jei");
+	private static final List<IRecipeType<?>> INFO_TYPES = List.of(
+			ShapeInfoRecipeCategory.TYPE, ModelInfoRecipeCategory.TYPE, ChiseledArmorInfoRecipeCategory.TYPE);
 	private static IJeiRuntime jeiRuntime;
-	
+
 	@Override
-	public void onRuntimeAvailable(IJeiRuntime jeiRuntime)
+	public Identifier getPluginUid()
 	{
-		this.jeiRuntime = jeiRuntime;
+		return PLUGIN_UID;
 	}
-	
+
+	@Override
+	public void onRuntimeAvailable(IJeiRuntime runtime)
+	{
+		jeiRuntime = runtime;
+	}
+
+	@Override
+	public void onRuntimeUnavailable()
+	{
+		jeiRuntime = null;
+	}
+
 	public static void openCategory(String categoryUid)
 	{
-		jeiRuntime.getRecipesGui().showCategories(Collections.<String>singletonList(categoryUid));
+		for (IRecipeType<?> type : INFO_TYPES)
+		{
+			Identifier uid = type.getUid();
+			if (uid.toString().equals(categoryUid) || (uid.getNamespace() + uid.getPath()).equals(categoryUid))
+			{
+				openCategory(type);
+				return;
+			}
+		}
 	}
-	
-	public static String translate(String langKey)
+
+	public static void openCategory(IRecipeType<?> recipeType)
 	{
-		return Translator.translateToLocal("jei." + Reference.MOD_ID + "." + langKey);
+		if (jeiRuntime != null)
+			jeiRuntime.getRecipesGui().showTypes(List.of(recipeType));
 	}
-	
+
 	@Override
-	public void register(IModRegistry registry)
+	public void registerCategories(IRecipeCategoryRegistration registration)
 	{
-		addDescription(registry, ItemsExtraBitManipulation.bitWrench);
-		ItemStack modelingStack = addDescription(registry, ItemsExtraBitManipulation.modelingTool);
-		List<ItemStack> sculptingStacks = addDescription(registry, "sculpting", ItemsExtraBitManipulation.sculptingLoop,
-				ItemsExtraBitManipulation.sculptingSquare, ItemsExtraBitManipulation.sculptingSpadeCurved, ItemsExtraBitManipulation.sculptingSpadeSquared);
-		ModItems items = ChiselsAndBits.getItems();
-		addDescription(registry, items.itemBlockBit);
-		addDescription(registry, "designs", items.itemMirrorprint, items.itemNegativeprint, items.itemPositiveprint);
-		List<ItemStack> armorStacks = addDescription(registry, "chiseled_armor", ItemsExtraBitManipulation.chiseledHelmetDiamond,
-				ItemsExtraBitManipulation.chiseledChestplateDiamond, ItemsExtraBitManipulation.chiseledLeggingsDiamond,
-				ItemsExtraBitManipulation.chiseledBootsDiamond, ItemsExtraBitManipulation.chiseledHelmetIron,
-				ItemsExtraBitManipulation.chiseledChestplateIron, ItemsExtraBitManipulation.chiseledLeggingsIron,
-				ItemsExtraBitManipulation.chiseledBootsIron);
-		Item templateItem = Item.getItemFromBlock(BlocksExtraBitManipulation.bodyPartTemplate);
-		addDescription(registry, templateItem);
-		IGuiHelper guiHelper = registry.getJeiHelpers().getGuiHelper();
-		registry.handleRecipes(ShapeInfoRecipe.class, new ShapeInfoRecipeHandler(), ShapeInfoRecipeCategory.UID);
-		registry.addRecipes(ShapeInfoRecipe.create(guiHelper, sculptingStacks), ShapeInfoRecipeCategory.UID);
-		registry.handleRecipes(ModelInfoRecipe.class, new ModelInfoRecipeHandler(), ModelInfoRecipeCategory.UID);
-		registry.addRecipes(ModelInfoRecipe.create(guiHelper, Collections.singletonList(modelingStack)), ModelInfoRecipeCategory.UID);
-		registry.handleRecipes(ChiseledArmorInfoRecipe.class, new ChiseledArmorInfoRecipeHandler(), ChiseledArmorInfoRecipeCategory.UID);
-		List<ItemStack> iconStacks = new ArrayList<ItemStack>();
-		iconStacks.addAll(armorStacks);
-		iconStacks.add(new ItemStack(templateItem));
-		registry.addRecipes(ChiseledArmorInfoRecipe.create(guiHelper, iconStacks), ChiseledArmorInfoRecipeCategory.UID);
+		registration.addRecipeCategories(
+				new ShapeInfoRecipeCategory(),
+				new ModelInfoRecipeCategory(),
+				new ChiseledArmorInfoRecipeCategory(armorStacks()));
 	}
-	
+
 	@Override
-	public void registerCategories(IRecipeCategoryRegistration registry)
+	public void registerRecipes(IRecipeRegistration registration)
 	{
-		IGuiHelper guiHelper = registry.getJeiHelpers().getGuiHelper();
-		registry.addRecipeCategories(new ShapeInfoRecipeCategory(guiHelper));
-		registry.addRecipeCategories(new ModelInfoRecipeCategory(guiHelper));
-		List<ItemStack> armorStacks = new ArrayList<ItemStack>();
-		armorStacks.add(getStack(ItemsExtraBitManipulation.chiseledHelmetDiamond));
-		armorStacks.add(getStack(ItemsExtraBitManipulation.chiseledChestplateDiamond));
-		armorStacks.add(getStack(ItemsExtraBitManipulation.chiseledLeggingsDiamond));
-		armorStacks.add(getStack(ItemsExtraBitManipulation.chiseledBootsDiamond));
-		armorStacks.add(getStack(ItemsExtraBitManipulation.chiseledHelmetIron));
-		armorStacks.add(getStack(ItemsExtraBitManipulation.chiseledChestplateIron));
-		armorStacks.add(getStack(ItemsExtraBitManipulation.chiseledLeggingsIron));
-		armorStacks.add(getStack(ItemsExtraBitManipulation.chiseledBootsIron));
-		registry.addRecipeCategories(new ChiseledArmorInfoRecipeCategory(guiHelper, armorStacks));
+		addDescription(registration, ModItems.ITEM_BLOCK_BIT.get(), "chiselsandbits:block_bit");
+		addDescription(registration, List.of(
+				ModItems.ITEM_MIRROR_PRINT.get(),
+				ModItems.ITEM_MIRROR_PRINT_WRITTEN.get(),
+				ModItems.ITEM_NEGATIVE_PRINT.get(),
+				ModItems.ITEM_NEGATIVE_PRINT_WRITTEN.get(),
+				ModItems.ITEM_POSITIVE_PRINT.get(),
+				ModItems.ITEM_POSITIVE_PRINT_WRITTEN.get()), "designs");
+		addDescription(registration, ItemsExtraBitManipulation.bitWrench, "bit_wrench");
+		ItemStack modelingStack = addDescription(registration, ItemsExtraBitManipulation.modelingTool, "modeling_tool");
+		List<ItemStack> sculptingStacks = addDescription(registration, List.of(
+				ItemsExtraBitManipulation.sculptingLoop,
+				ItemsExtraBitManipulation.sculptingSquare,
+				ItemsExtraBitManipulation.sculptingSpadeCurved,
+				ItemsExtraBitManipulation.sculptingSpadeSquared), "sculpting");
+		List<ItemStack> armorStacks = addDescription(registration, armorItems(), "chiseled_armor");
+		ItemStack templateStack = addDescription(registration, ItemsExtraBitManipulation.bodyPartTemplate, "bodypart_template");
+
+		registration.addRecipes(ShapeInfoRecipeCategory.TYPE, ShapeInfoRecipe.create(sculptingStacks));
+		registration.addRecipes(ModelInfoRecipeCategory.TYPE, ModelInfoRecipe.create(List.of(modelingStack)));
+		List<ItemStack> armorPageStacks = new ArrayList<>(armorStacks);
+		armorPageStacks.add(templateStack);
+		registration.addRecipes(ChiseledArmorInfoRecipeCategory.TYPE, ChiseledArmorInfoRecipe.create(armorPageStacks));
 	}
-	
-	private ItemStack getStack(Item item)
+
+	private static ItemStack addDescription(IRecipeRegistration registration, Item item, String descriptionId)
 	{
-		return new ItemStack(item, 1, OreDictionary.WILDCARD_VALUE);
-	}
-	
-	private ItemStack addDescription(IModRegistry registry, Item item)
-	{
-		ItemStack stack = getStack(item);
-		registry.addIngredientInfo(stack, ItemStack.class, "jei.description." + item.getRegistryName());
+		ItemStack stack = item.getDefaultInstance();
+		registration.addItemStackInfo(stack, description(descriptionId));
 		return stack;
 	}
-	
-	private List<ItemStack> addDescription(IModRegistry registry, String langKeySuffix, Item... items)
+
+	private static List<ItemStack> addDescription(IRecipeRegistration registration, List<? extends Item> items,
+			String descriptionId)
 	{
-		List<ItemStack> stacks = new ArrayList<ItemStack>();
-		for (Item item : items)
-			stacks.add(new ItemStack(item));
-		
-		registry.addIngredientInfo(stacks, ItemStack.class, "jei.description." + Reference.MOD_ID + ":" + langKeySuffix);
+		List<ItemStack> stacks = items.stream().map(Item::getDefaultInstance).toList();
+		registration.addItemStackInfo(stacks, description(descriptionId));
 		return stacks;
 	}
-	
+
+	private static Component description(String descriptionId)
+	{
+		String id = descriptionId.indexOf(':') >= 0 ? descriptionId : Reference.MOD_ID + ":" + descriptionId;
+		return Component.translatable("jei.description." + id);
+	}
+
+	private static List<Item> armorItems()
+	{
+		return List.of(
+				ItemsExtraBitManipulation.chiseledHelmetDiamond,
+				ItemsExtraBitManipulation.chiseledChestplateDiamond,
+				ItemsExtraBitManipulation.chiseledLeggingsDiamond,
+				ItemsExtraBitManipulation.chiseledBootsDiamond,
+				ItemsExtraBitManipulation.chiseledHelmetIron,
+				ItemsExtraBitManipulation.chiseledChestplateIron,
+				ItemsExtraBitManipulation.chiseledLeggingsIron,
+				ItemsExtraBitManipulation.chiseledBootsIron);
+	}
+
+	private static List<ItemStack> armorStacks()
+	{
+		return armorItems().stream().map(Item::getDefaultInstance).toList();
+	}
 }

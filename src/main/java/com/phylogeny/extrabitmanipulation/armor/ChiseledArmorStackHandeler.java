@@ -1,346 +1,273 @@
 package com.phylogeny.extrabitmanipulation.armor;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.phylogeny.extrabitmanipulation.reference.Configs;
+import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import javax.annotation.Nullable;
-import javax.vecmath.AxisAngle4f;
-import javax.vecmath.Matrix4f;
-import javax.vecmath.Vector3f;
-import javax.vecmath.Vector4f;
-
-import mod.chiselsandbits.render.BaseBakedPerspectiveModel;
-import net.minecraft.block.state.IBlockState;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.IBakedModel;
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
-import net.minecraft.client.renderer.block.model.ItemOverride;
-import net.minecraft.client.renderer.block.model.ItemOverrideList;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.world.World;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemModel;
+import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.item.ModelRenderProperties;
+import net.minecraft.client.renderer.special.SpecialModelRenderer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.ItemOwner;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
-import org.apache.commons.lang3.tuple.ImmutablePair;
-import org.apache.commons.lang3.tuple.Pair;
-
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
-import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
-import com.phylogeny.extrabitmanipulation.reference.Configs;
-import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
-import com.phylogeny.extrabitmanipulation.reference.Utility;
-
-public class ChiseledArmorStackHandeler extends ItemOverrideList
+/** Builds the chiseled-armor inventory model from native 26.2 item render states. */
+public final class ChiseledArmorStackHandeler implements ItemModel
 {
-	private static final Map<NBTTagCompound, IBakedModel> movingPartsModelMap = new HashMap<NBTTagCompound, IBakedModel>();
-	
-	public ChiseledArmorStackHandeler()
+	private static final Map<CompoundTag, DataChiseledArmorPiece> ARMOR_DATA_CACHE = new HashMap<>();
+	private static final CompositeSpecialRenderer COMPOSITE_RENDERER = new CompositeSpecialRenderer();
+	private static final Vector3fc[] UNIT_EXTENTS = boxExtents(0, 0, 0, 1, 1, 1);
+
+	private final ItemModel fallback;
+	private final ModelRenderProperties properties;
+	private final Matrix4fc bakeTransformation;
+
+	public ChiseledArmorStackHandeler(ItemModel fallback, ModelRenderProperties properties, Matrix4fc bakeTransformation)
 	{
-		super(new ArrayList<ItemOverride>());
+		this.fallback = fallback;
+		this.properties = properties;
+		this.bakeTransformation = bakeTransformation;
 	}
-	
+
 	public static void clearModelMap()
 	{
-		movingPartsModelMap.clear();
+		ARMOR_DATA_CACHE.clear();
 	}
-	
-	public static void removeFromModelMap(NBTTagCompound nbt)
+
+	public static void removeFromModelMap(CompoundTag nbt)
 	{
-		movingPartsModelMap.remove(nbt);
+		ARMOR_DATA_CACHE.remove(nbt);
+		CompoundTag nestedArmorData = nbt.getCompoundOrEmpty(NBTKeys.ARMOR_DATA);
+		if (!nestedArmorData.isEmpty())
+			ARMOR_DATA_CACHE.remove(nestedArmorData);
 	}
-	
+
 	@Override
-	public IBakedModel handleItemState(IBakedModel originalModel, ItemStack stack, @Nullable World world, @Nullable EntityLivingBase entity)
+	public void update(ItemStackRenderState renderState, ItemStack stack, ItemModelResolver resolver,
+			ItemDisplayContext displayContext, ClientLevel level, ItemOwner itemOwner, int seed)
 	{
-		if (stack.hasTagCompound())
+		CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+		if (customData == null || !shouldRenderCustom())
 		{
-			NBTTagCompound armorNbt = ItemStackHelper.getArmorData(stack.getTagCompound());
-			if (armorNbt.getBoolean(NBTKeys.ARMOR_NOT_EMPTY))
+			fallback.update(renderState, stack, resolver, displayContext, level, itemOwner, seed);
+			return;
+		}
+
+		CompoundTag armorData = customData.copyTag().getCompoundOrEmpty(NBTKeys.ARMOR_DATA);
+		if (!armorData.getBooleanOr(NBTKeys.ARMOR_NOT_EMPTY, false))
+		{
+			fallback.update(renderState, stack, resolver, displayContext, level, itemOwner, seed);
+			return;
+		}
+
+		DataChiseledArmorPiece armorPiece = resolveArmorPiece(armorData);
+		CompositeRenderData composite = armorPiece == null
+				? null
+				: createRenderData(armorPiece, stack.hasFoil(), resolver, level, itemOwner, seed);
+		if (composite == null)
+		{
+			fallback.update(renderState, stack, resolver, displayContext, level, itemOwner, seed);
+			return;
+		}
+
+		renderState.appendModelIdentityElement(this);
+		renderState.appendModelIdentityElement(armorData);
+		ItemStackRenderState.LayerRenderState layer = renderState.newLayer();
+		layer.setExtents(composite::extents);
+		layer.setLocalTransform(bakeTransformation);
+		layer.setupSpecialModel(COMPOSITE_RENDERER, composite);
+		properties.applyToLayer(layer, displayContext);
+		if (stack.hasFoil())
+			renderState.setAnimated();
+	}
+
+	static DataChiseledArmorPiece resolveArmorPiece(CompoundTag armorData)
+	{
+		int armorTypeOrdinal = armorData.getIntOr(NBTKeys.ARMOR_TYPE, -1);
+		var armorTypes = com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType.values();
+		if (armorTypeOrdinal < 0 || armorTypeOrdinal >= armorTypes.length)
+			return null;
+
+		CompoundTag cacheKey = armorData.copy();
+		return ARMOR_DATA_CACHE.computeIfAbsent(cacheKey,
+				ignored -> DataChiseledArmorPiece.fromArmorData(cacheKey, armorTypes[armorTypeOrdinal]));
+	}
+
+	private static CompositeRenderData createRenderData(DataChiseledArmorPiece armorPiece, boolean parentFoil,
+			ItemModelResolver resolver, ClientLevel level, ItemOwner itemOwner, int seed)
+	{
+		List<RenderPart> parts = new ArrayList<>();
+		float[] bounds = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY,
+				Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
+		boolean[] hasExtent = {false};
+
+		for (int partIndex = 0; partIndex < armorPiece.getArmorType().getMovingpartCount(); partIndex++)
+		{
+			List<ArmorItem> armorItems = armorPiece.getArmorItemsForPart(partIndex);
+			for (int itemIndex = 0; itemIndex < armorItems.size(); itemIndex++)
 			{
-				ItemChiseledArmor armor = (ItemChiseledArmor) stack.getItem();
-				IBakedModel model = movingPartsModelMap.get(armorNbt);
-				if (model == null && !movingPartsModelMap.containsKey(armorNbt))
+				ArmorItem armorItem = armorItems.get(itemIndex);
+				if (armorItem.isEmpty())
+					continue;
+
+				ItemStack childStack = armorItem.getStack();
+				if (parentFoil && !childStack.hasFoil())
 				{
-					DataChiseledArmorPiece armorPiece = new DataChiseledArmorPiece(stack.getTagCompound(),
-							ArmorType.values()[armorNbt.getInteger(NBTKeys.ARMOR_TYPE)]);
-					List<GlOperation> glOperationsPre = armorPiece.getGlobalGlOperations(true);
-					List<GlOperation> glOperationsPost = armorPiece.getGlobalGlOperations(false);
-					List<BakedQuad>[] quadsFace = new ArrayList[EnumFacing.VALUES.length];
-					List<BakedQuad> quadsGeneric = new ArrayList<BakedQuad>();
-					for (EnumFacing facing : EnumFacing.VALUES)
-						quadsFace[facing.ordinal()] = new ArrayList<BakedQuad>();
-					
-					float[] bounds = new float[]{Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY,
-							Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
-					List<GlOperation> glOperationsItem;
-					boolean found = false;
-					for (int p = 0; p < 3; p++)
-					{
-						float scale = 1 + Configs.armorZFightingBufferScale + ((armor.armorType == ArmorType.BOOTS && p == 0)
-								|| (armor.armorType == ArmorType.LEGGINGS && p == 1) ? Configs.armorZFightingBufferScaleRightLegOrFoot : 0.0F);
-						float offset = armor.armorType == ArmorType.CHESTPLATE ? 6.0F : (armor.armorType == ArmorType.BOOTS ? 3.9F : 2.0F);
-						float offsetX = p == 0 ? 0.0F : (Utility.PIXEL_F * (p == 1 ? offset : -offset));
-						float offsetY = armor.armorType == ArmorType.LEGGINGS && p == 0 ? 1.0F : 0.0F;
-						for (ArmorItem armorItem : armorPiece.getArmorItemsForPart(p))
-						{
-							if (armorItem.getStack().isEmpty())
-								continue;
-							
-							glOperationsItem = armorItem.getGlOperations();
-							model = ClientHelper.getRenderItem().getItemModelWithOverrides(armorItem.getStack(), null, ClientHelper.getPlayer());
-							Matrix4f matrix = generateMatrix(glOperationsPre, glOperationsItem, glOperationsPost);
-							try
-							{
-								for (BakedQuad quad : model.getQuads(null, null, 0L))
-								{
-									quadsGeneric.add(createTransformedQuad(quad, null, armorItem.getStack(), bounds, scale, offsetX, offsetY, matrix));
-									found = true;
-								}
-								for (EnumFacing facing : EnumFacing.values())
-								{
-									for (BakedQuad quad : model.getQuads(null, facing, 0L))
-									{
-										quadsFace[facing.ordinal()].add(createTransformedQuad(quad, facing,
-												armorItem.getStack(), bounds, scale, offsetX, offsetY, matrix));
-										found = true;
-									}
-								}
-							}
-							catch (Exception e) {}
-						}
-					}
-					if (found)
-					{
-						scaleAndCenterQuads(quadsFace, quadsGeneric, bounds);
-						model = new ChiseledArmorBakedModel(quadsFace, quadsGeneric);
-					}
-					else
-					{
-						model = null;
-					}
-					movingPartsModelMap.put(armorNbt, model);
+					childStack = childStack.copy();
+					childStack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
 				}
-				return model != null && (Configs.armorStackModelRenderMode == ArmorStackModelRenderMode.ALWAYS_CUSTOM_MODEL || (Configs.armorStackModelRenderMode.ordinal() < 2
-						&& (Configs.armorStackModelRenderMode == ArmorStackModelRenderMode.CUSTOM_MODEL_IF_HOLDING_SHIFT) == GuiScreen.isShiftKeyDown()))
-						? model : armor.getItemModel();
+
+				ItemStackRenderState childState = new ItemStackRenderState();
+				resolver.updateForTopItem(childState, childStack, ItemDisplayContext.NONE, level, itemOwner,
+						seed + partIndex * 31 + itemIndex);
+				if (childState.isEmpty())
+					continue;
+
+				Matrix4f transform = createPartTransform(armorPiece, armorItem, partIndex);
+				childState.visitExtents(extent -> includeExtent(new Vector3f(extent).mulPosition(transform), bounds, hasExtent));
+				parts.add(new RenderPart(childState, transform));
 			}
 		}
-		return ((ItemChiseledArmor) stack.getItem()).getItemModel();
-	}
-	
-	private Matrix4f generateMatrix(List<GlOperation> glOperationsPre, List<GlOperation> glOperationsItem, List<GlOperation> glOperationsPost)
-	{
-		Matrix4f matrix = new Matrix4f();
-		matrix.setIdentity();
-		List<GlOperation> glOperations = new ArrayList<GlOperation>();
-		glOperations.addAll(glOperationsPre);
-		glOperations.addAll(glOperationsItem);
-		glOperations.addAll(glOperationsPost);
-		Matrix4f temp;
-		Vector3f scaleVec;
-		for (GlOperation glOperation : glOperations)
-		{
-			switch (glOperation.getType())
-			{
-				case ROTATION:		temp = new Matrix4f();
-									temp.set(new AxisAngle4f(glOperation.getX(), glOperation.getY(),
-											glOperation.getZ(), (float) Math.toRadians(glOperation.getAngle())));
-									matrix.mul(temp);
-									break;
-				case TRANSLATION:	temp = new Matrix4f();
-									temp.set(new Vector3f(glOperation.getX(), glOperation.getY(), glOperation.getZ()));
-									matrix.mul(temp);
-									break;
-				case SCALE:			scaleVec = new Vector3f(glOperation.getX(), glOperation.getY(), glOperation.getZ());
-									temp = new Matrix4f();
-									temp.setIdentity();
-									temp.m00 = scaleVec.x;
-									temp.m11 = scaleVec.y;
-									temp.m22 = scaleVec.z;
-									matrix.mul(temp);
-			}
-		}
-		temp = new Matrix4f();
-		temp.set(new Vector3f(-0.5F, -0.5F, -0.5F));
-		matrix.mul(temp);
-		return matrix;
-	}
-	
-	private void scaleAndCenterQuads(List<BakedQuad>[] quadsFace, List<BakedQuad> quadsGeneric, float[] bounds)
-	{
-		float dimX = bounds[3] - bounds[0];
-		float dimY = bounds[4] - bounds[1];
-		float dimZ = bounds[5] - bounds[2];
-		float scale = 1 / Math.max(dimX, Math.max(dimY, dimZ));
+
+		if (parts.isEmpty() || !hasExtent[0])
+			return null;
+
+		float maxDimension = Math.max(bounds[3] - bounds[0], Math.max(bounds[4] - bounds[1], bounds[5] - bounds[2]));
+		if (!(maxDimension > 0.0F) || !Float.isFinite(maxDimension))
+			return null;
+
+		float scale = 1.0F / maxDimension;
 		float translationX = 0.5F - (bounds[3] + bounds[0]) * 0.5F * scale;
 		float translationY = 0.5F - (bounds[4] + bounds[1]) * 0.5F * scale;
 		float translationZ = 0.5F - (bounds[5] + bounds[2]) * 0.5F * scale;
-		for (BakedQuad quad : quadsGeneric)
-			scaleAndCenterQuad(quad, scale, translationX, translationY, translationZ);
-		
-		for (EnumFacing facing : EnumFacing.values())
-		{
-			for (BakedQuad quad : quadsFace[facing.ordinal()])
-				scaleAndCenterQuad(quad, scale, translationX, translationY, translationZ);
-		}
+		Matrix4f normalization = new Matrix4f().translate(translationX, translationY, translationZ).scale(scale);
+
+		List<RenderPart> normalizedParts = new ArrayList<>(parts.size());
+		for (RenderPart part : parts)
+			normalizedParts.add(new RenderPart(part.state(), new Matrix4f(normalization).mul(part.transform())));
+
+		Vector3f normalizedMin = new Vector3f(bounds[0], bounds[1], bounds[2]).mulPosition(normalization);
+		Vector3f normalizedMax = new Vector3f(bounds[3], bounds[4], bounds[5]).mulPosition(normalization);
+		return new CompositeRenderData(List.copyOf(normalizedParts), boxExtents(normalizedMin.x, normalizedMin.y,
+				normalizedMin.z, normalizedMax.x, normalizedMax.y, normalizedMax.z));
 	}
-	
-	private void scaleAndCenterQuad(BakedQuad quad, float scale, float translationX, float translationY, float translationZ)
+
+	private static Matrix4f createPartTransform(DataChiseledArmorPiece armorPiece, ArmorItem armorItem, int partIndex)
 	{
-		int size = quad.getFormat().getIntegerSize();
-		int[] data = quad.getVertexData();
-		for (int i = 0; i < 4; i++)
+		var armorType = armorPiece.getArmorType();
+		float scale = 1.0F + Configs.armorZFightingBufferScale;
+		if (armorType == com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType.BOOTS && partIndex == 0
+				|| armorType == com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType.LEGGINGS && partIndex == 1)
+			scale += Configs.armorZFightingBufferScaleRightLegOrFoot;
+
+		float offset = switch (armorType)
 		{
-			int index = size * i;
-			data[index] = Float.floatToRawIntBits(Float.intBitsToFloat(data[index]) * scale + translationX);
-			data[index + 1] = Float.floatToRawIntBits(Float.intBitsToFloat(data[index + 1]) * scale + translationY);
-			data[index + 2] = Float.floatToRawIntBits(Float.intBitsToFloat(data[index + 2]) * scale + translationZ);
-		}
+			case CHESTPLATE -> 6.0F;
+			case BOOTS -> 3.9F;
+			default -> 2.0F;
+		};
+		float offsetX = partIndex == 0 ? 0.0F : com.phylogeny.extrabitmanipulation.reference.Utility.PIXEL_F
+				* (partIndex == 1 ? offset : -offset);
+		float offsetY = armorType == com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType.LEGGINGS
+				&& partIndex == 0 ? 1.0F : 0.0F;
+
+		Matrix4f transform = new Matrix4f().translate(offsetX, offsetY, 0.0F).scale(scale);
+		GlOperation.apply(armorPiece.getGlobalGlOperations(true), transform);
+		armorItem.applyOperations(transform);
+		GlOperation.apply(armorPiece.getGlobalGlOperations(false), transform);
+		return transform.translate(-0.5F, -0.5F, -0.5F);
 	}
-	
-	private BakedQuad createTransformedQuad(BakedQuad quad, EnumFacing facing, ItemStack stack,
-			float[] bounds, float scale, float offsetX, float offsetY, Matrix4f matrix)
+
+	private static void includeExtent(Vector3fc extent, float[] bounds, boolean[] hasExtent)
 	{
-		int size = quad.getFormat().getIntegerSize();
-		int[] data = quad.getVertexData().clone();
-		float x, y, z;
-		Vector4f vec;
-		int index;
-		for (int i = 0; i < 4; i++)
-		{
-			index = size * i;
-			x = Float.intBitsToFloat(data[index]);
-			y = Float.intBitsToFloat(data[index + 1]);
-			z = Float.intBitsToFloat(data[index + 2]);
-			vec = new Vector4f(x, y, z, 1);
-			matrix.transform(vec);
-			x = vec.x * scale + offsetX;
-			y = vec.y * scale + offsetY;
-			z = vec.z * scale;
-			if (x < bounds[0])
-				bounds[0] = x;
-			
-			if (x > bounds[3])
-				bounds[3] = x;
-			
-			if (y < bounds[1])
-				bounds[1] = y;
-			
-			if (y > bounds[4])
-				bounds[4] = y;
-			
-			if (z < bounds[2])
-				bounds[2] = z;
-			
-			if (z > bounds[5])
-				bounds[5] = z;
-			
-			data[index] = Float.floatToRawIntBits(x);
-			data[index + 1] = Float.floatToRawIntBits(y);
-			data[index + 2] = Float.floatToRawIntBits(z);
-		}
-		return new BakedQuad(data, quad.getTintIndex() == -1 ? -1 : ClientHelper.getItemColors().getColorFromItemstack(stack, quad.getTintIndex()),
-				facing, quad.getSprite(), quad.shouldApplyDiffuseLighting(), quad.getFormat());
+		bounds[0] = Math.min(bounds[0], extent.x());
+		bounds[1] = Math.min(bounds[1], extent.y());
+		bounds[2] = Math.min(bounds[2], extent.z());
+		bounds[3] = Math.max(bounds[3], extent.x());
+		bounds[4] = Math.max(bounds[4], extent.y());
+		bounds[5] = Math.max(bounds[5], extent.z());
+		hasExtent[0] = true;
 	}
-	
-	public static class ChiseledArmorBakedModel extends BaseBakedPerspectiveModel
+
+	private static Vector3fc[] boxExtents(float minX, float minY, float minZ, float maxX, float maxY, float maxZ)
 	{
-		private static Matrix4f ground, fixed;
-		private final ItemOverrideList overrides;
-		private List<BakedQuad>[] face;
-		private List<BakedQuad> generic;
-		
-		public ChiseledArmorBakedModel(List<BakedQuad>[] face, List<BakedQuad> generic)
+		return new Vector3fc[] {
+				new Vector3f(minX, minY, minZ), new Vector3f(maxX, minY, minZ),
+				new Vector3f(minX, maxY, minZ), new Vector3f(maxX, maxY, minZ),
+				new Vector3f(minX, minY, maxZ), new Vector3f(maxX, minY, maxZ),
+				new Vector3f(minX, maxY, maxZ), new Vector3f(maxX, maxY, maxZ)
+		};
+	}
+
+	private static boolean shouldRenderCustom()
+	{
+		ArmorStackModelRenderMode mode = Configs.armorStackModelRenderMode;
+		if (mode == null || mode == ArmorStackModelRenderMode.ALWAYS_DEFAULT_MODEL)
+			return false;
+		if (mode == ArmorStackModelRenderMode.ALWAYS_CUSTOM_MODEL)
+			return true;
+
+		Minecraft minecraft = Minecraft.getInstance();
+		boolean shiftDown = InputConstants.isKeyDown(minecraft.getWindow(), InputConstants.KEY_LSHIFT)
+				|| InputConstants.isKeyDown(minecraft.getWindow(), InputConstants.KEY_RSHIFT);
+		return mode == ArmorStackModelRenderMode.CUSTOM_MODEL_IF_HOLDING_SHIFT ? shiftDown : !shiftDown;
+	}
+
+	private record RenderPart(ItemStackRenderState state, Matrix4fc transform) {}
+
+	private record CompositeRenderData(List<RenderPart> parts, Vector3fc[] extents) {}
+
+	private static final class CompositeSpecialRenderer implements SpecialModelRenderer<CompositeRenderData>
+	{
+		@Override
+		public void submit(CompositeRenderData data, PoseStack poseStack, SubmitNodeCollector collector,
+				int packedLight, int packedOverlay, boolean foil, int outlineColor)
 		{
-			this();
-			this.face = face;
-			this.generic = generic;
-		}
-		
-		public ChiseledArmorBakedModel()
-		{
-			overrides = new ChiseledArmorStackHandeler();
-			if (ground == null)
+			for (RenderPart part : data.parts())
 			{
-				ground = createMatrix(TransformType.GROUND);
-				fixed = createMatrix(TransformType.FIXED);
+				poseStack.pushPose();
+				poseStack.mulPose(part.transform());
+				part.state().submit(poseStack, collector, packedLight, packedOverlay, outlineColor);
+				poseStack.popPose();
 			}
 		}
-		
-		private Matrix4f createMatrix(TransformType transformType)
-		{
-			Matrix4f matrix = new Matrix4f();
-			matrix.set(1.35F);
-			matrix.mul(handlePerspective(transformType).getRight());
-			return matrix;
-		}
-		
+
 		@Override
-		public Pair<? extends IBakedModel, Matrix4f> handlePerspective(TransformType cameraTransformType)
+		public void getExtents(Consumer<Vector3fc> output)
 		{
-			if (ground != null && fixed != null && (cameraTransformType == TransformType.GROUND || cameraTransformType == TransformType.FIXED))
-				return new ImmutablePair<IBakedModel, Matrix4f>(this, cameraTransformType == TransformType.GROUND ? ground : fixed);
-			
-			return super.handlePerspective(cameraTransformType);
+			for (Vector3fc extent : UNIT_EXTENTS)
+				output.accept(extent);
 		}
-		
+
 		@Override
-		public boolean isAmbientOcclusion()
+		public CompositeRenderData extractArgument(ItemStack stack)
 		{
-			return true;
+			throw new UnsupportedOperationException("Composite render data requires an ItemModelResolver");
 		}
-		
-		@Override
-		public boolean isGui3d()
-		{
-			return true;
-		}
-		
-		@Override
-		public boolean isBuiltInRenderer()
-		{
-			return false;
-		}
-		
-		@Override
-		public TextureAtlasSprite getParticleTexture()
-		{
-			return Minecraft.getMinecraft().getTextureMapBlocks().getMissingSprite();
-		}
-		
-		@Override
-		public ItemCameraTransforms getItemCameraTransforms()
-		{
-			return ItemCameraTransforms.DEFAULT;
-		}
-		
-		@Override
-		public List<BakedQuad> getQuads(@Nullable IBlockState state, @Nullable EnumFacing side, long rand )
-		{
-			return generic == null ? Collections.EMPTY_LIST : (side != null ? face[side.ordinal()] : generic);
-		}
-		
-		@Override
-		public ItemOverrideList getOverrides()
-		{
-			return overrides;
-		}
-		
 	}
-	
-	public static enum ArmorStackModelRenderMode
+
+	public enum ArmorStackModelRenderMode
 	{
-		DEFAULT_MODEL_IF_HOLDING_SHIFT, CUSTOM_MODEL_IF_HOLDING_SHIFT, ALWAYS_CUSTOM_MODEL, ALWAYS_DEFAULT_MODEL;
+		DEFAULT_MODEL_IF_HOLDING_SHIFT,
+		CUSTOM_MODEL_IF_HOLDING_SHIFT,
+		ALWAYS_CUSTOM_MODEL,
+		ALWAYS_DEFAULT_MODEL
 	}
-	
 }

@@ -1,54 +1,45 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-
 import java.util.Map;
 
-import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
-import mod.chiselsandbits.api.IBitBrush;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
 import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
+import com.phylogeny.extrabitmanipulation.container.ContainerHeldItem;
 import com.phylogeny.extrabitmanipulation.helper.BitIOHelper;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
+import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
+import mod.chiselsandbits.api.IBitBrush;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 
-public class PacketAddBitMapping extends PacketBitMapIO
+public final class PacketAddBitMapping extends PacketBitMapIO
 {
-	private IBlockState state;
+	public static final CustomPacketPayload.Type<PacketAddBitMapping> TYPE = type("add_bit_mapping");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketAddBitMapping> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketAddBitMapping::write, PacketAddBitMapping::new);
+
+	private BlockState state;
 	private IBitBrush bit;
-	
-	public PacketAddBitMapping() {}
-	
-	public PacketAddBitMapping(String nbtKey, IBlockState state, IBitBrush bit, boolean saveStatesById)
+
+	public PacketAddBitMapping(String nbtKey, BlockState state, IBitBrush bit, boolean saveStatesById)
 	{
 		super(nbtKey, saveStatesById);
 		this.state = state;
 		this.bit = bit;
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	private PacketAddBitMapping(FriendlyByteBuf buffer)
 	{
-		super.toBytes(buffer);
-		BitIOHelper.stateToBytes(buffer, state);
-		boolean removeMapping = bit == null;
-		buffer.writeBoolean(removeMapping);
-		if (!removeMapping)
-			ByteBufUtils.writeItemStack(buffer, bit.getItemStack(1));
+		super(buffer);
+		readMapping(buffer);
 	}
-	
-	@Override
-	public void fromBytes(ByteBuf buffer)
+
+	private void readMapping(FriendlyByteBuf buffer)
 	{
-		super.fromBytes(buffer);
 		state = BitIOHelper.stateFromBytes(buffer);
 		if (buffer.readBoolean())
 		{
@@ -57,47 +48,52 @@ public class PacketAddBitMapping extends PacketBitMapIO
 		}
 		try
 		{
-			bit = ChiselsAndBitsAPIAccess.apiInstance.createBrush(ByteBufUtils.readItemStack(buffer));
+			bit = ChiselsAndBitsAPIAccess.apiInstance.createBrush(
+					ItemStack.OPTIONAL_STREAM_CODEC.decode((RegistryFriendlyByteBuf) buffer));
 		}
-		catch (InvalidBitItem e)
+		catch (InvalidBitItem ignored)
 		{
 			bit = null;
 		}
 	}
-	
-	public static class Handler implements IMessageHandler<PacketAddBitMapping, IMessage>
+
+	@Override
+	public void write(FriendlyByteBuf buffer)
 	{
-		@Override
-		public IMessage onMessage(final PacketAddBitMapping message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = player.getHeldItemMainhand();
-					if (ItemStackHelper.isModelingToolStack(stack))
-					{
-						Map<IBlockState, IBitBrush> bitMapPermanent = BitIOHelper.readStateToBitMapFromNBT(ChiselsAndBitsAPIAccess.apiInstance,
-								stack, message.nbtKey);
-						if (message.bit != null)
-						{
-							bitMapPermanent.put(message.state, message.bit);
-						}
-						else
-						{
-							bitMapPermanent.remove(message.state);
-						}
-						BitIOHelper.writeStateToBitMapToNBT(stack, message.nbtKey, bitMapPermanent, message.saveStatesById);
-						player.inventoryContainer.detectAndSendChanges();
-					}
-				}
-			});
-			return null;
-		}
-		
+		super.write(buffer);
+		BitIOHelper.stateToBytes(buffer, state);
+		buffer.writeBoolean(bit == null);
+		if (bit != null)
+			ItemStack.OPTIONAL_STREAM_CODEC.encode((RegistryFriendlyByteBuf) buffer, bit.getItemStack(1));
 	}
-	
+
+	@Override
+	public void read(FriendlyByteBuf buffer)
+	{
+		super.read(buffer);
+		readMapping(buffer);
+	}
+
+	@Override
+	public void server(ServerPlayer player)
+	{
+		ItemStack stack = ContainerHeldItem.getOpenHeldStack(player);
+		if (!hasValidMapKey() || BitIOHelper.isAir(state) || !ItemStackHelper.isModelingToolStack(stack))
+			return;
+
+		Map<BlockState, IBitBrush> bitMap = BitIOHelper.readStateToBitMapFromNBT(
+				ChiselsAndBitsAPIAccess.apiInstance, stack, nbtKey);
+		if (bit == null)
+			bitMap.remove(state);
+		else
+			bitMap.put(state, bit);
+		BitIOHelper.writeStateToBitMapToNBT(stack, nbtKey, bitMap, saveStatesById);
+		player.containerMenu.broadcastChanges();
+	}
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
+	{
+		return TYPE;
+	}
 }

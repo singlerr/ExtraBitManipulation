@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "package": "com.phylogeny.extrabitmanipulation.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "LegacyChiseledBlockFixMixin",
+    "ResultSlotMixin"
+  ],
+	"client": [
+		"client.AbstractContainerScreenAccessor",
+		"client.ChatComponentAccessor",
+		"client.GuiRenderStateAccessor",
+		"client.HumanoidArmorLayerMixin",
+		"client.ItemStackRenderStateAccessor",
+		"client.MouseHandlerMixin",
+		"client.LivingEntityRendererMixin",
+		"client.LivingEntityRenderStateMixin",
+		"client.PlayerModelMixin"
+	],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -15,3 +15,9 @@ eclipse
 run
 libs
 extra
+
+# Local Codex and generated analysis files
+.codex/
+.codex-max-errors.init.gradle
+graphify-out/
+logs/

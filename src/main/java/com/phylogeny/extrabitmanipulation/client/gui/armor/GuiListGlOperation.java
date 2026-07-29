@@ -1,73 +1,76 @@
 package com.phylogeny.extrabitmanipulation.client.gui.armor;
 
-import java.util.List;
-
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.util.text.TextFormatting;
-
 import com.phylogeny.extrabitmanipulation.armor.DataChiseledArmorPiece;
 import com.phylogeny.extrabitmanipulation.armor.GlOperation;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.input.MouseButtonEvent;
+import org.jetbrains.annotations.Nullable;
 
 public abstract class GuiListGlOperation<L> extends GuiListChiseledArmor<GlOperation>
 {
-	private static final String[] glComponents = new String[]{TextFormatting.BOLD + "x", TextFormatting.BOLD + "y", TextFormatting.BOLD + "z", "\u03B1"};
-	
-	public GuiListGlOperation(GuiChiseledArmor guiChiseledArmor, int height, int top,
-			int bottom, int slotHeight, int offsetX, int listWidth, DataChiseledArmorPiece armorPiece)
+	private final List<GlOperation> emptyOperations = new ArrayList<>();
+
+	protected GuiListGlOperation(GuiChiseledArmor screen, int height, int top, int bottom, int slotHeight,
+			int offsetX, int listWidth, @Nullable DataChiseledArmorPiece armorPiece)
 	{
-		super(guiChiseledArmor, height, top, bottom, slotHeight, offsetX, listWidth, armorPiece);
-		setHasListHeader(true, 11);
+		super(screen, height, top, bottom, slotHeight, offsetX, listWidth, armorPiece);
 	}
-	
+
 	public abstract List<GlOperation> getGlOperations();
-	
-	public List<GlOperation> addGlOperation(int index, GlOperation glOperation)
+
+	protected List<GlOperation> emptyOperations()
 	{
-		List<GlOperation> glOperations = getGlOperations();
-		glOperations.add(index, glOperation);
-		return glOperations;
+		return emptyOperations;
 	}
-	
+
+	public void tickEntries()
+	{
+		int selected = getSelectListEntryIndex();
+		for (int index = 0; index < entries.size(); index++)
+			((GuiListEntryGlOperation) entries.get(index)).tick(index == selected);
+	}
+
+	public List<GlOperation> addGlOperation(int index, GlOperation operation)
+	{
+		List<GlOperation> operations = getGlOperations();
+		operations.add(Math.max(0, Math.min(index, operations.size())), operation);
+		return operations;
+	}
+
 	public List<GlOperation> removeGlOperation(int index)
 	{
-		List<GlOperation> glOperations = getGlOperations();
-		glOperations.remove(index);
-		return glOperations;
+		List<GlOperation> operations = getGlOperations();
+		if (index >= 0 && index < operations.size())
+			operations.remove(index);
+		return operations;
 	}
-	
-	public List<GlOperation> moveGlOperation(int index, GlOperation glOperation, boolean moveUp)
+
+	public List<GlOperation> moveGlOperation(int index, boolean moveUp)
 	{
-		List<GlOperation> glOperations = getGlOperations();
-		glOperations.remove(index);
-		index += (moveUp ? -1 : 1);
-		glOperations.add(index, glOperation);
-		return glOperations;
+		List<GlOperation> operations = getGlOperations();
+		int destination = ArmorGuiListState.movedIndex(index, operations.size(), moveUp);
+		if (index >= 0 && index < operations.size() && destination != index)
+			operations.add(destination, operations.remove(index));
+		return operations;
 	}
-	
+
 	@Override
 	public void refreshList()
 	{
 		super.refreshList();
-		for (int i = 0; i < getGlOperations().size(); i++)
-			entries.add(new GuiListEntryGlOperation(this, getGlOperations().get(i), i));
-		
-		updateScreen();
+		List<GlOperation> operations = getGlOperations();
+		for (int index = 0; index < operations.size(); index++)
+			addListEntry(new GuiListEntryGlOperation(this, operations.get(index)));
+		selectListEntry(getSelectListEntryIndex());
+		tickEntries();
 	}
-	
+
 	@Override
-	public boolean mouseClicked(int mouseX, int mouseY, int mouseEvent)
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick)
 	{
 		for (GuiListEntryChiseledArmor<GlOperation> entry : entries)
-			((GuiListEntryGlOperation) entry).formatDataFields(mouseX, mouseY);
-		
-		return super.mouseClicked(mouseX, mouseY, mouseEvent);
+			((GuiListEntryGlOperation) entry).formatDataFields(event.x(), event.y());
+		return super.mouseClicked(event, doubleClick);
 	}
-	
-	@Override
-	protected void drawListHeader(int insideLeft, int insideTop, Tessellator tessellatorIn)
-	{
-		for (int i = 0; i < glComponents.length; i++)
-			mc.fontRenderer.drawString(glComponents[i], (int) (insideLeft + 37 + i * (i == 3 ? 42.5 : 45)), top + 1, -1);
-	}
-	
 }

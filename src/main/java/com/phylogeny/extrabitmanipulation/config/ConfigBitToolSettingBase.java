@@ -3,7 +3,7 @@ package com.phylogeny.extrabitmanipulation.config;
 public class ConfigBitToolSettingBase<T> extends ConfigNamed
 {
 	protected T value, defaultValue;
-	private boolean perTool, displayInChat;
+	private final boolean perTool, displayInChat;
 	
 	public ConfigBitToolSettingBase(String name, boolean perTool, boolean displayInChat)
 	{
@@ -39,7 +39,7 @@ public class ConfigBitToolSettingBase<T> extends ConfigNamed
 	
 	public boolean isAtDefaultValue()
 	{
-		return value.equals(defaultValue);
+		return java.util.Objects.equals(value, defaultValue);
 	}
 	
 }

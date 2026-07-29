@@ -1,480 +1,447 @@
 package com.phylogeny.extrabitmanipulation.helper;
 
-import io.netty.buffer.ByteBuf;
-
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
+import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
+import com.phylogeny.extrabitmanipulation.config.LegacyBlockStateMigration;
+import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
+
+import io.netty.buffer.ByteBuf;
 import mod.chiselsandbits.api.APIExceptions.InvalidBitItem;
 import mod.chiselsandbits.api.IBitBrush;
 import mod.chiselsandbits.api.IChiselAndBitsAPI;
 import mod.chiselsandbits.api.IMultiStateBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.registry.ForgeRegistries;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.ByteArrayTag;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
-import com.phylogeny.extrabitmanipulation.api.ChiselsAndBitsAPIAccess;
-import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
-
-public class BitIOHelper
+public final class BitIOHelper
 {
-	
-	public static Map<IBlockState, IBitBrush> getModelBitMapFromEntryStrings(String[] entryStrings)
+	private static final int BLOCK_VOLUME = 16 * 16 * 16;
+	private static final int MAX_MAP_ENTRIES = 65_536;
+	private static final int MAX_LEGACY_ARRAY_LENGTH = MAX_MAP_ENTRIES * 2;
+
+	private BitIOHelper()
 	{
-		Map<IBlockState, IBitBrush> bitMap = new HashMap<IBlockState, IBitBrush>();
+	}
+
+	public static Map<BlockState, IBitBrush> getModelBitMapFromEntryStrings(String[] entryStrings)
+	{
+		Map<BlockState, IBitBrush> bitMap = new HashMap<>();
 		for (String entryString : entryStrings)
 		{
-			if (entryString.indexOf("-") < 0 || entryString.length() < 3)
+			StatePair pair = parseEntry(entryString);
+			if (pair == null || isAir(pair.key()))
 				continue;
-			
-			String[] entryStringArray = entryString.split("-");
-			IBlockState key = getStateFromString(entryStringArray[0]);
-			if (key == null || BitIOHelper.isAir(key))
-				continue;
-			
-			IBlockState value = getStateFromString(entryStringArray[1]);
-			if (value == null)
-				continue;
-			
 			try
 			{
-				bitMap.put(key, ChiselsAndBitsAPIAccess.apiInstance.createBrushFromState(value));
+				bitMap.put(pair.key(), ChiselsAndBitsAPIAccess.apiInstance.createBrushFromState(pair.value()));
 			}
-			catch (InvalidBitItem e) {}
+			catch (InvalidBitItem ignored)
+			{
+			}
 		}
 		return bitMap;
 	}
-	
-	public static String[] getEntryStringsFromModelBitMap(Map<IBlockState, IBitBrush> bitMap)
+
+	public static String[] getEntryStringsFromModelBitMap(Map<BlockState, IBitBrush> bitMap)
 	{
 		String[] entryStrings = new String[bitMap.size()];
 		int index = 0;
-		for (Entry<IBlockState, IBitBrush> entry : bitMap.entrySet())
+		for (Entry<BlockState, IBitBrush> entry : bitMap.entrySet())
 			entryStrings[index++] = getModelBitMapEntryString(entry);
-		
 		return entryStrings;
 	}
-	
-	public static void stateToBitMapToBytes(ByteBuf buffer, Map<IBlockState, IBitBrush> stateToBitMap)
+
+	public static void stateToBitMapToBytes(ByteBuf buffer, Map<BlockState, IBitBrush> stateToBitMap)
 	{
-		if (notNullToBuffer(buffer, stateToBitMap))
-			objectToBytes(buffer, stateToBitMapToStateIdArray(stateToBitMap));
+		if (!notNullToBuffer(buffer, stateToBitMap))
+			return;
+		if (stateToBitMap.size() > MAX_MAP_ENTRIES)
+			throw new IllegalArgumentException("Bit map is too large: " + stateToBitMap.size());
+
+		buffer.writeInt(stateToBitMap.size());
+		for (Entry<BlockState, IBitBrush> entry : stateToBitMap.entrySet())
+		{
+			buffer.writeInt(Block.getId(entry.getKey()));
+			buffer.writeInt(entry.getValue().getStateID());
+		}
 	}
-	
-	public static Map<IBlockState, IBitBrush> stateToBitMapFromBytes(ByteBuf buffer)
+
+	public static Map<BlockState, IBitBrush> stateToBitMapFromBytes(ByteBuf buffer)
 	{
-		Map<IBlockState, IBitBrush> stateToBitMap = new HashMap<IBlockState, IBitBrush>();
+		Map<BlockState, IBitBrush> stateToBitMap = new HashMap<>();
 		if (!buffer.readBoolean())
 			return stateToBitMap;
-		
-		int[] mapArray = (int[]) objectFromBytes(buffer);
-		if (mapArray == null)
-			return stateToBitMap;
-		
-		stateToBitMapFromStateIdArray(stateToBitMap, mapArray, ChiselsAndBitsAPIAccess.apiInstance);
+
+		int size = buffer.readInt();
+		if (size < 0 || size > MAX_MAP_ENTRIES)
+			throw new IllegalArgumentException("Invalid bit map size: " + size);
+		for (int i = 0; i < size; i++)
+			putStateMapping(stateToBitMap, Block.stateById(buffer.readInt()), Block.stateById(buffer.readInt()),
+					ChiselsAndBitsAPIAccess.apiInstance);
 		return stateToBitMap;
 	}
-	
-	private static int[] stateToBitMapToStateIdArray(Map<IBlockState, IBitBrush> stateToBitMap)
+
+	private static int[] stateToBitMapToStateIdArray(Map<BlockState, IBitBrush> stateToBitMap)
 	{
-		int counter = 0;
 		int[] mapArray = new int[stateToBitMap.size() * 2];
-		for (Entry<IBlockState, IBitBrush> entry : stateToBitMap.entrySet())
+		int index = 0;
+		for (Entry<BlockState, IBitBrush> entry : stateToBitMap.entrySet())
 		{
-			mapArray[counter++] = Block.getStateId(entry.getKey());
-			mapArray[counter++] = entry.getValue().getStateID();
+			mapArray[index++] = Block.getId(entry.getKey());
+			mapArray[index++] = entry.getValue().getStateID();
 		}
 		return mapArray;
 	}
-	
-	private static void stateToBitMapFromStateIdArray(Map<IBlockState, IBitBrush> stateToBitMap, int[] mapArray, IChiselAndBitsAPI api)
+
+	private static void stateToBitMapFromStateIdArray(Map<BlockState, IBitBrush> stateToBitMap, int[] mapArray,
+			IChiselAndBitsAPI api)
 	{
-		for (int i = 0; i < mapArray.length; i += 2)
+		for (int i = 0; i + 1 < mapArray.length; i += 2)
+			putStateMapping(stateToBitMap, Block.stateById(mapArray[i]), Block.stateById(mapArray[i + 1]), api);
+	}
+
+	private static void putStateMapping(Map<BlockState, IBitBrush> bitMap, BlockState key, BlockState value,
+			IChiselAndBitsAPI api)
+	{
+		if (isAir(key) || value == null)
+			return;
+		try
 		{
-			IBlockState state = Block.getStateById(mapArray[i]);
-			if (!isAir(state))
-			{
-				try
-				{
-					stateToBitMap.put(state, api.createBrushFromState(Block.getStateById(mapArray[i + 1])));
-				}
-				catch (InvalidBitItem e) {}
-			}
+			bitMap.put(key, api.createBrushFromState(value));
+		}
+		catch (InvalidBitItem ignored)
+		{
 		}
 	}
-	
-	public static void writeStateToBitMapToNBT(ItemStack bitStack, String key, Map<IBlockState, IBitBrush> stateToBitMap, boolean saveStatesById)
+
+	public static void writeStateToBitMapToNBT(ItemStack bitStack, String key,
+			Map<BlockState, IBitBrush> stateToBitMap, boolean saveStatesById)
 	{
-		if (!bitStack.hasTagCompound())
-			return;
-		
-		NBTTagCompound nbt = ItemStackHelper.getNBT(bitStack);
+		if (stateToBitMap.size() > MAX_MAP_ENTRIES)
+			throw new IllegalArgumentException("Bit map is too large: " + stateToBitMap.size());
+
+		CompoundTag nbt = ItemStackHelper.getNBTOrNew(bitStack);
+		clearMapKeys(nbt, key);
 		if (saveStatesById)
 		{
-			writeObjectToNBT(nbt, key + 0, stateToBitMapToStateIdArray(stateToBitMap));
-			nbt.removeTag(key + 1);
-			nbt.removeTag(key + 2);
-			nbt.removeTag(key + 3);
+			nbt.putIntArray(key + 0, stateToBitMapToStateIdArray(stateToBitMap));
 		}
 		else
 		{
-			int counter = 0;
-			int n = stateToBitMap.size();
-			boolean isBlockMap = key.equals(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
-			String[] domainArray = new String[n * 2];
-			String[] pathArray = new String[n * 2];
-			byte[] metaArray = new byte[isBlockMap ? n : n * 2];
-			for (Entry<IBlockState, IBitBrush> entry : stateToBitMap.entrySet())
-			{
-				saveStateToMapArrays(domainArray, pathArray, isBlockMap ? null : metaArray, counter++, isBlockMap, entry.getKey());
-				saveStateToMapArrays(domainArray, pathArray, metaArray, counter++, isBlockMap, Block.getStateById(entry.getValue().getStateID()));
-			}
-			nbt.removeTag(key + 0);
-			writeObjectToNBT(nbt, key + 1, domainArray);
-			writeObjectToNBT(nbt, key + 2, pathArray);
-			writeObjectToNBT(nbt, key + 3, metaArray);
+			ListTag entries = new ListTag();
+			for (String entry : getEntryStringsFromModelBitMap(stateToBitMap))
+				entries.add(StringTag.valueOf(entry));
+			nbt.put(key + 1, entries);
 		}
+		ItemStackHelper.setNBT(bitStack, nbt);
 	}
-	
-	private static void saveStateToMapArrays(String[] domainArray, String[] pathArray, byte[] metaArray, int index, boolean isBlockMap, IBlockState state)
+
+	public static Map<BlockState, IBitBrush> readStateToBitMapFromNBT(IChiselAndBitsAPI api,
+			ItemStack bitStack, String key)
 	{
-		ResourceLocation regName = state.getBlock().getRegistryName();
-		if (regName == null)
+		Map<BlockState, IBitBrush> bitMap = new HashMap<>();
+		CompoundTag nbt = ItemStackHelper.getNBT(bitStack);
+		if (nbt == null)
+			return bitMap;
+
+		Tag idData = nbt.get(key + 0);
+		if (idData instanceof IntArrayTag ids)
+		{
+			stateToBitMapFromStateIdArray(bitMap, ids.getAsIntArray(), api);
+			return bitMap;
+		}
+		if (idData instanceof ByteArrayTag legacyIds)
+		{
+			Object decoded = readLegacyObject(legacyIds.getAsByteArray());
+			if (decoded instanceof int[] ids)
+				stateToBitMapFromStateIdArray(bitMap, ids, api);
+			return bitMap;
+		}
+
+		Tag entriesData = nbt.get(key + 1);
+		if (entriesData instanceof ListTag entries)
+		{
+			for (int i = 0; i < entries.size(); i++)
+			{
+				StatePair pair = parseEntry(entries.getStringOr(i, ""));
+				if (pair != null)
+					putStateMapping(bitMap, pair.key(), pair.value(), api);
+			}
+			return bitMap;
+		}
+
+		readLegacyNamedMap(nbt, key, bitMap, api);
+		return bitMap;
+	}
+
+	private static void readLegacyNamedMap(CompoundTag nbt, String key, Map<BlockState, IBitBrush> bitMap,
+			IChiselAndBitsAPI api)
+	{
+		Object domainsObject = readLegacyObject(nbt, key + 1);
+		Object pathsObject = readLegacyObject(nbt, key + 2);
+		Object metadataObject = readLegacyObject(nbt, key + 3);
+		if (!(domainsObject instanceof String[] domains) || !(pathsObject instanceof String[] paths)
+				|| !(metadataObject instanceof byte[] metadata) || metadata.length == 0)
 			return;
-		
-		domainArray[index] = regName.getResourceDomain();
-		pathArray[index] = regName.getResourcePath();
-		if (metaArray != null)
-			metaArray[isBlockMap ? index / 2 : index] = (byte) state.getBlock().getMetaFromState(state);
-	}
-	
-	public static Map<IBlockState, IBitBrush> readStateToBitMapFromNBT(IChiselAndBitsAPI api, ItemStack bitStack, String key)
-	{
-		Map<IBlockState, IBitBrush> stateToBitMap = new HashMap<IBlockState, IBitBrush>();
-		if (!bitStack.hasTagCompound())
-			return stateToBitMap;
-		
-		NBTTagCompound nbt = ItemStackHelper.getNBT(bitStack);
-		boolean saveStatesById = !nbt.hasKey(key + 2);
-		if (saveStatesById ? !nbt.hasKey(key + 0) : !nbt.hasKey(key + 1) || !nbt.hasKey(key + 3))
-			return stateToBitMap;
-		
-		if (saveStatesById)
+
+		boolean blockMap = key.equals(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
+		int pairs = Math.min(domains.length, paths.length) / 2;
+		for (int pair = 0; pair < pairs; pair++)
 		{
-			int[] mapArray = (int[]) readObjectFromNBT(nbt, key + 0);
-			if (mapArray == null)
-				return stateToBitMap;
-			
-			stateToBitMapFromStateIdArray(stateToBitMap, mapArray, api);
+			int index = pair * 2;
+			BlockState mapKey = legacyState(domains[index], paths[index],
+					metadata[Math.min(blockMap ? pair : index, metadata.length - 1)]);
+			BlockState value = legacyState(domains[index + 1], paths[index + 1],
+					metadata[Math.min(blockMap ? pair : index + 1, metadata.length - 1)]);
+			putStateMapping(bitMap, mapKey, value, api);
 		}
-		else
-		{
-			String[] domainArray = (String[]) readObjectFromNBT(nbt, key + 1);
-			String[] pathArray = (String[]) readObjectFromNBT(nbt, key + 2);
-			byte[] metaArray = (byte[]) readObjectFromNBT(nbt, key + 3);
-			if (domainArray == null || pathArray == null || metaArray == null)
-				return stateToBitMap;
-			
-			boolean isBlockMap = key.equals(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
-			for (int i = 0; i < domainArray.length; i += 2)
-			{
-				IBlockState state = readStateFromMapArrays(domainArray, pathArray, isBlockMap ? null : metaArray, i, isBlockMap);
-				if (!isAir(state))
-				{
-					try
-					{
-						stateToBitMap.put(state, api.createBrushFromState(readStateFromMapArrays(domainArray, pathArray, metaArray, i + 1, isBlockMap)));
-					}
-					catch (InvalidBitItem e) {}
-				}
-			}
-		}
-		return stateToBitMap;
 	}
-	
-	private static IBlockState readStateFromMapArrays(String[] domainArray, String[] pathArray, byte[] metaArray, int index, boolean isBlockMap)
+
+	private static BlockState legacyState(String namespace, String path, byte metadata)
 	{
-		Block block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(domainArray[index], pathArray[index]));
-		return block == null ? Blocks.AIR.getDefaultState() : (metaArray != null
-				? getStateFromMeta(block, metaArray[isBlockMap ? index / 2 : index]) : block.getDefaultState());
+		return LegacyBlockStateMigration.resolveState(namespace + ":" + path + ":" + Byte.toUnsignedInt(metadata));
 	}
-	
-	private static byte[] compressObject(Object object) throws IOException
+
+	private static Object readLegacyObject(CompoundTag nbt, String key)
 	{
-		ByteArrayOutputStream byteStream = new ByteArrayOutputStream();
-		ObjectOutputStream objectStream = new ObjectOutputStream(new DeflaterOutputStream(byteStream));
-		objectStream.writeObject(object);
-		objectStream.close();
-		return byteStream.toByteArray();
+		Tag tag = nbt.get(key);
+		return tag instanceof ByteArrayTag bytes ? readLegacyObject(bytes.getAsByteArray()) : null;
 	}
-	
-	private static Object decompressObject(byte[] bytes) throws IOException, ClassNotFoundException
+
+	private static Object readLegacyObject(byte[] compressed)
 	{
-		return (new ObjectInputStream(new InflaterInputStream(new ByteArrayInputStream(bytes)))).readObject();
-	}
-	
-	private static void writeObjectToNBT(NBTTagCompound nbt, String key, Object object)
-	{
-		try
-		{
-			nbt.setByteArray(key, compressObject(object));
-		}
-		catch (IOException e) {}
-	}
-	
-	private static Object readObjectFromNBT(NBTTagCompound nbt, String key)
-	{
-		try
-		{
-			return decompressObject(nbt.getByteArray(key));
-		}
-		catch (ClassNotFoundException e) {}
-		catch (IOException e) {}
-		return null;
-	}
-	
-	private static Object objectFromBytes(ByteBuf buffer)
-	{
-		int length = buffer.readInt();
-		if (length == 0)
+		if (compressed.length == 0 || compressed.length > 1_048_576)
 			return null;
-		
-		try
+		try (ObjectInputStream input = new ObjectInputStream(
+				new InflaterInputStream(new ByteArrayInputStream(compressed))))
 		{
-			byte[] bytes = new byte[length];
-			buffer.readBytes(bytes);
-			return decompressObject(bytes);
+			input.setObjectInputFilter(info ->
+			{
+				if (info.depth() > 3 || info.references() > MAX_LEGACY_ARRAY_LENGTH
+						|| info.arrayLength() > MAX_LEGACY_ARRAY_LENGTH || info.streamBytes() > 8_388_608)
+					return ObjectInputFilter.Status.REJECTED;
+				Class<?> type = info.serialClass();
+				if (type == null)
+					return ObjectInputFilter.Status.UNDECIDED;
+				return type == int[].class || type == byte[].class || type == String[].class || type == String.class
+						? ObjectInputFilter.Status.ALLOWED : ObjectInputFilter.Status.REJECTED;
+			});
+			return input.readObject();
 		}
-		catch (ClassNotFoundException e) {}
-		catch (IOException e) {}
-		return null;
-	}
-	
-	private static void objectToBytes(ByteBuf buffer, Object object)
-	{
-		try
+		catch (IOException | ClassNotFoundException | RuntimeException ignored)
 		{
-			byte[] bytes = compressObject(object);
-			buffer.writeInt(bytes.length);
-			buffer.writeBytes(bytes);
-		}
-		catch (IOException e)
-		{
-			buffer.writeInt(0);
+			return null;
 		}
 	}
-	
-	public static void readStatesFromNBT(NBTTagCompound nbt, Map<IBlockState, Integer> stateMap, IBlockState[][][] stateArray)
+
+	public static void readStatesFromNBT(CompoundTag nbt, Map<BlockState, Integer> stateMap,
+			BlockState[][][] stateArray)
 	{
-		String key = NBTKeys.SAVED_STATES;
-		int[] stateIDs = (int[]) readObjectFromNBT(nbt, key);
-		if (stateIDs == null)
-			stateIDs = new int[4096];
-		
-		for (int n = 0; n < stateIDs.length; n++)
+		int[] stateIds = readStateIds(nbt, NBTKeys.SAVED_STATES);
+		for (int n = 0; n < BLOCK_VOLUME; n++)
 		{
 			int i = n / 256;
-			int n2 = n % 256;
-			int j = n2 / 16;
-			int k = n2 % 16;
-			IBlockState state = Block.getStateById(stateIDs[n]);
+			int remainder = n % 256;
+			int j = remainder / 16;
+			int k = remainder % 16;
+			BlockState state = n < stateIds.length ? Block.stateById(stateIds[n]) : Blocks.AIR.defaultBlockState();
+			if (state == null)
+				state = Blocks.AIR.defaultBlockState();
 			stateArray[i][j][k] = state;
-			if (!isAir(state))
-				stateMap.put(state, 1 + (stateMap.containsKey(state) ? stateMap.get(state) : 0));
-		}
-		if (stateIDs.length == 0)
-		{
-			IBlockState air = Blocks.AIR.getDefaultState();
-			for (int i = 0; i < 16; i++)
-			{
-				for (int j = 0; j < 16; j++)
-				{
-					for (int k = 0; k < 16; k++)
-						stateArray[i][j][k] = air;
-				}
-			}
+			if (!state.isAir())
+				stateMap.merge(state, 1, Integer::sum);
 		}
 	}
-	
-	public static void saveBlockStates(IChiselAndBitsAPI api, EntityPlayer player, World world, AxisAlignedBB box, NBTTagCompound nbt)
+
+	private static int[] readStateIds(CompoundTag nbt, String key)
 	{
-		if (world.isRemote)
+		Tag tag = nbt.get(key);
+		if (tag instanceof IntArrayTag ids)
+			return ids.getAsIntArray();
+		if (tag instanceof ByteArrayTag legacy)
+		{
+			Object decoded = readLegacyObject(legacy.getAsByteArray());
+			if (decoded instanceof int[] ids)
+				return ids;
+		}
+		return new int[0];
+	}
+
+	public static void saveBlockStates(IChiselAndBitsAPI api, Player player, Level world, AABB box,
+			ItemStack stack, CompoundTag nbt)
+	{
+		if (world.isClientSide())
 			return;
-		
-		int[] stateIDs = new int[4096];
+
+		int[] stateIds = new int[BLOCK_VOLUME];
 		int index = 0;
 		int diffX = 16 - (int) (box.maxX - box.minX);
 		int diffZ = 16 - (int) (box.maxZ - box.minZ);
 		int halfDiffX = diffX / 2;
 		int halfDiffZ = diffZ / 2;
 		int minX = (int) (box.minX - halfDiffX);
-		int maxX = (int) (box.maxX + (diffX - halfDiffX));
+		int maxX = (int) (box.maxX + diffX - halfDiffX);
 		int minZ = (int) (box.minZ - halfDiffZ);
-		int maxZ = (int) (box.maxZ + (diffZ - halfDiffZ));
-		IBlockState airState = Blocks.AIR.getDefaultState();
+		int maxZ = (int) (box.maxZ + diffZ - halfDiffZ);
+		BlockState air = Blocks.AIR.defaultBlockState();
 		for (int x = minX; x < maxX; x++)
 		{
 			for (int y = (int) box.minY; y < box.minY + 16; y++)
 			{
 				for (int z = minZ; z < maxZ; z++)
 				{
-					IBlockState state;
+					BlockState state = air;
 					if (y <= box.maxY && x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ)
 					{
 						BlockPos pos = new BlockPos(x, y, z);
 						state = world.getBlockState(pos);
-						if (api.isBlockChiseled(world, pos) && state.getBlock() instanceof IMultiStateBlock)
-							state = ((IMultiStateBlock) state.getBlock()).getPrimaryState(world, pos);
+						if (api.isBlockChiseled(world, pos) && state.getBlock() instanceof IMultiStateBlock multiStateBlock)
+							state = multiStateBlock.getPrimaryState(world, pos);
 					}
-					else
-					{
-						state = airState;
-					}
-					stateIDs[index++] = Block.getStateId(state);
+					stateIds[index++] = Block.getId(state);
 				}
 			}
 		}
-		String key = NBTKeys.SAVED_STATES;
-		writeObjectToNBT(nbt, key, stateIDs);
-		player.inventoryContainer.detectAndSendChanges();
+		nbt.putIntArray(NBTKeys.SAVED_STATES, stateIds);
+		ItemStackHelper.setNBT(stack, nbt);
+		player.containerMenu.broadcastChanges();
 	}
-	
-	public static boolean isAir(IBlockState state)
+
+	public static boolean isAir(BlockState state)
 	{
-		return state.equals(Blocks.AIR.getDefaultState());
+		return state == null || state.isAir();
 	}
-	
+
 	public static boolean isAir(Block block)
 	{
-		return block.equals(Blocks.AIR);
+		return block == Blocks.AIR;
 	}
-	
-	public static void stateToBytes(ByteBuf buffer, IBlockState state)
+
+	public static void stateToBytes(ByteBuf buffer, BlockState state)
 	{
-		buffer.writeInt(Block.getStateId(state));
+		buffer.writeInt(Block.getId(state));
 	}
-	
-	public static IBlockState stateFromBytes(ByteBuf buffer)
+
+	public static BlockState stateFromBytes(ByteBuf buffer)
 	{
-		return Block.getStateById(buffer.readInt());
+		BlockState state = Block.stateById(buffer.readInt());
+		return state == null ? Blocks.AIR.defaultBlockState() : state;
 	}
-	
-	public static IBlockState getStateFromString(String stateString)
+
+	public static BlockState getStateFromString(String stateString)
 	{
-		if (stateString.isEmpty())
-			return null;
-		
-		int meta = -1;
-		int i = stateString.lastIndexOf(":");
-		if (i >= 0 && i < stateString.length() - 1)
-		{
-			try
-			{
-				meta = Integer.parseInt(stateString.substring(i + 1));
-				stateString = stateString.substring(0, i);
-			}
-			catch (NumberFormatException e) {}
-		}
-		Block block = Block.getBlockFromName(stateString);
-		if (block == null)
-		{
-			LogHelper.getLogger().error("Block failed to load from the following string: " + stateString);
-			return null;
-		}
-		
-		return meta < 0 ? block.getDefaultState() : getStateFromMeta(block, meta);
-	}
-	
-	@SuppressWarnings("deprecation")
-	public static IBlockState getStateFromMeta(Block block, int meta)
-	{
-		return block.getStateFromMeta(meta);
-	}
-	
-	public static String getStringFromState(IBlockState state)
-	{
+		BlockState state = LegacyBlockStateMigration.resolveState(stateString);
 		if (state == null)
-			return "minecraft:air";
-		
-		Block block = state.getBlock();
-		ResourceLocation regName = block.getRegistryName();
-		if (regName == null)
-			return "minecraft:air";
-		
-		String valueString = regName.getResourceDomain() + ":" + regName.getResourcePath();
-		if (!state.equals(block.getDefaultState()))
-			valueString += ":" + block.getMetaFromState(state);
-		
-		return valueString;
+			LogHelper.getLogger().error("Block state failed to load from the following string: {}", stateString);
+		return state;
 	}
-	
+
+	public static BlockState getStateFromMeta(Block block, int meta)
+	{
+		Identifier id = BuiltInRegistries.BLOCK.getKey(block);
+		BlockState state = id == null ? null : LegacyBlockStateMigration.resolveState(id + ":" + meta);
+		return state == null ? block.defaultBlockState() : state;
+	}
+
+	public static String getStringFromState(BlockState state)
+	{
+		return LegacyBlockStateMigration.toConfigString(state);
+	}
+
 	public static boolean hasBitMapsInNbt(ItemStack stack)
 	{
-		NBTTagCompound nbt = ItemStackHelper.getNBT(stack);
+		CompoundTag nbt = ItemStackHelper.getNBT(stack);
+		if (nbt == null)
+			return false;
 		for (int i = 0; i < 4; i++)
 		{
-			if (nbt.hasKey(NBTKeys.STATE_TO_BIT_MAP_PERMANENT + i) || nbt.hasKey(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT + i))
+			if (nbt.contains(NBTKeys.STATE_TO_BIT_MAP_PERMANENT + i)
+					|| nbt.contains(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT + i))
 				return true;
 		}
 		return false;
 	}
-	
+
 	public static void clearAllBitMapsFromNbt(ItemStack stack)
 	{
-		NBTTagCompound nbt = ItemStackHelper.getNBT(stack);
-		for (int i = 0; i < 4; i++)
-		{
-			nbt.removeTag(NBTKeys.STATE_TO_BIT_MAP_PERMANENT + i);
-			nbt.removeTag(NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT + i);
-		}
+		CompoundTag nbt = ItemStackHelper.getNBTOrNew(stack);
+		clearMapKeys(nbt, NBTKeys.STATE_TO_BIT_MAP_PERMANENT);
+		clearMapKeys(nbt, NBTKeys.BLOCK_TO_BIT_MAP_PERMANENT);
+		ItemStackHelper.setNBT(stack, nbt);
 	}
-	
-	public static boolean areSortedBitMapsIdentical(Map<IBlockState, IBitBrush> map1, Map<IBlockState, IBitBrush> map2)
+
+	private static void clearMapKeys(CompoundTag nbt, String key)
 	{
-		int n = map1.size();
-		if (n != map2.size())
+		for (int i = 0; i < 4; i++)
+			nbt.remove(key + i);
+	}
+
+	public static boolean areSortedBitMapsIdentical(Map<BlockState, IBitBrush> map1,
+			Map<BlockState, IBitBrush> map2)
+	{
+		if (map1.size() != map2.size())
 			return false;
-		
-		int matches = 0;
-		Iterator<Entry<IBlockState, IBitBrush>> iterator1 = map1.entrySet().iterator();
-		Iterator<Entry<IBlockState, IBitBrush>> iterator2 = map2.entrySet().iterator();
+
+		Iterator<Entry<BlockState, IBitBrush>> iterator1 = map1.entrySet().iterator();
+		Iterator<Entry<BlockState, IBitBrush>> iterator2 = map2.entrySet().iterator();
 		while (iterator1.hasNext() && iterator2.hasNext())
 		{
-			Entry<IBlockState, IBitBrush> entry1 = iterator1.next();
-			Entry<IBlockState, IBitBrush> entry2 = iterator2.next();
-			if (getModelBitMapEntryString(entry1).equals(getModelBitMapEntryString(entry2)))
-				matches++;
+			if (!getModelBitMapEntryString(iterator1.next()).equals(getModelBitMapEntryString(iterator2.next())))
+				return false;
 		}
-		return matches == n;
+		return true;
 	}
-	
-	private static String getModelBitMapEntryString(Entry<IBlockState, IBitBrush> entry)
+
+	private static String getModelBitMapEntryString(Entry<BlockState, IBitBrush> entry)
 	{
 		return getStringFromState(entry.getKey()) + "-" + getStringFromState(entry.getValue().getState());
 	}
-	
+
+	private static StatePair parseEntry(String entry)
+	{
+		if (entry == null)
+			return null;
+		for (int separator = entry.indexOf('-'); separator >= 0; separator = entry.indexOf('-', separator + 1))
+		{
+			BlockState key = LegacyBlockStateMigration.resolveState(entry.substring(0, separator));
+			BlockState value = LegacyBlockStateMigration.resolveState(entry.substring(separator + 1));
+			if (key != null && value != null)
+				return new StatePair(key, value);
+		}
+		return null;
+	}
+
 	public static boolean notNullToBuffer(ByteBuf buffer, Object object)
 	{
 		boolean notNull = object != null;
 		buffer.writeBoolean(notNull);
 		return notNull;
 	}
-	
+
+	private record StatePair(BlockState key, BlockState value)
+	{
+	}
 }

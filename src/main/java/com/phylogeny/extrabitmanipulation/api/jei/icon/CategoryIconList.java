@@ -1,35 +1,48 @@
 package com.phylogeny.extrabitmanipulation.api.jei.icon;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.util.ResourceLocation;
-
+import com.phylogeny.extrabitmanipulation.ExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.api.jei.CycleTimer;
-import com.phylogeny.extrabitmanipulation.client.ClientHelper;
-import com.phylogeny.extrabitmanipulation.reference.Reference;
+import java.util.Arrays;
+import java.util.List;
+import mezz.jei.api.gui.drawable.IDrawable;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-public class CategoryIconList extends CategoryIconResourceBase
+public final class CategoryIconList implements IDrawable
 {
-	private static List<ResourceLocation> images = new ArrayList<ResourceLocation>();
-	private final int itemCycleOffset = (int) (Math.random() * 1000);
-	private CycleTimer cycleTimer;
-	
-	public CategoryIconList(int u, int v, int width, int height, int textureWidth, int textureHeight, String imagePath, String... imageNames)
+	private final int width;
+	private final int height;
+	private final List<CategoryIcon> icons;
+	private final CycleTimer cycleTimer = new CycleTimer((int) (Math.random() * 1000));
+
+	public CategoryIconList(int width, int height, int textureWidth, int textureHeight,
+			String imagePath, String... imageNames)
 	{
-		super(u, v, width, height, textureWidth, textureHeight);
-		for (String path : imageNames)
-			images.add(new ResourceLocation(Reference.MOD_ID, imagePath + path + ".png"));
-		
-		cycleTimer = new CycleTimer(itemCycleOffset);
+		this.width = width;
+		this.height = height;
+		this.icons = Arrays.stream(imageNames)
+				.map(name -> new CategoryIcon(width, height, textureWidth, textureHeight,
+						ExtraBitManipulation.id(imagePath + name + ".png")))
+				.toList();
 	}
-	
+
 	@Override
-	protected void bindTexture(Minecraft minecraft)
+	public int getWidth()
+	{
+		return width;
+	}
+
+	@Override
+	public int getHeight()
+	{
+		return height;
+	}
+
+	@Override
+	public void draw(GuiGraphicsExtractor graphics, int xOffset, int yOffset)
 	{
 		cycleTimer.onDraw();
-		ClientHelper.bindTexture(cycleTimer.getCycledItem(images));
+		CategoryIcon icon = cycleTimer.getCycledItem(icons);
+		if (icon != null)
+			icon.draw(graphics, xOffset, yOffset);
 	}
-	
 }

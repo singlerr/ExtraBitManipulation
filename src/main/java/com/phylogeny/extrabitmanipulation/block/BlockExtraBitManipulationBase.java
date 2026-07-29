@@ -1,28 +1,20 @@
 package com.phylogeny.extrabitmanipulation.block;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.material.Material;
-
-import com.phylogeny.extrabitmanipulation.client.CreativeTabExtraBitManipulation;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 
 public class BlockExtraBitManipulationBase extends Block
 {
-	private String name;
-	
-	@SuppressWarnings("null")
-	public BlockExtraBitManipulationBase(Material material, String name)
+	private final String name;
+
+	public BlockExtraBitManipulationBase(String name, BlockBehaviour.Properties properties)
 	{
-		super(material);
+		super(properties);
 		this.name = name;
-		setRegistryName(name);
-		setUnlocalizedName(getRegistryName().toString());
-		setCreativeTab(CreativeTabExtraBitManipulation.CREATIVE_TAB);
-		setHardness(0.5F);
 	}
-	
-	public String getName()
+
+	public String getRegistryPath()
 	{
 		return name;
 	}
-	
 }

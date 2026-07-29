@@ -1,87 +1,79 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import javax.annotation.Nullable;
-
 import com.phylogeny.extrabitmanipulation.armor.ModelPartConcealer;
-import com.phylogeny.extrabitmanipulation.armor.capability.ChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.armor.capability.IChiseledArmorSlotsHandler;
+import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ModelMovingPart;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
-public class PacketSetModelPartConcealed extends PacketArmorSlotInt
+public final class PacketSetModelPartConcealed extends PacketArmorSlotInt
 {
-	private boolean isOverlay, remove;
-	
-	public PacketSetModelPartConcealed() {}
-	
-	public PacketSetModelPartConcealed(@Nullable ArmorType armorType, int indexArmorSet, ModelMovingPart part, boolean isOverlay, boolean remove)
+	public static final CustomPacketPayload.Type<PacketSetModelPartConcealed> TYPE =
+			type("set_model_part_concealed");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketSetModelPartConcealed> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketSetModelPartConcealed::write, PacketSetModelPartConcealed::new);
+
+	private boolean overlay;
+	private boolean remove;
+
+	public PacketSetModelPartConcealed(@Nullable ArmorType armorType, int armorSet,
+			ModelMovingPart part, boolean overlay, boolean remove)
 	{
-		super(armorType, indexArmorSet, part.ordinal());
-		this.isOverlay = isOverlay;
+		super(armorType, armorSet, part.ordinal());
+		this.overlay = overlay;
 		this.remove = remove;
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	private PacketSetModelPartConcealed(FriendlyByteBuf buffer)
 	{
-		super.toBytes(buffer);
-		buffer.writeBoolean(isOverlay);
-		buffer.writeBoolean(remove);
-	}
-	
-	@Override
-	public void fromBytes(ByteBuf buffer)
-	{
-		super.fromBytes(buffer);
-		isOverlay = buffer.readBoolean();
+		super(buffer);
+		overlay = buffer.readBoolean();
 		remove = buffer.readBoolean();
 	}
-	
-	public static class Handler implements IMessageHandler<PacketSetModelPartConcealed, IMessage>
+
+	@Override
+	public void write(FriendlyByteBuf buffer)
 	{
-		@Override
-		public IMessage onMessage(final PacketSetModelPartConcealed message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = getArmorStack(player, message);
-					if (stack.isEmpty())
-						return;
-					
-					NBTTagCompound nbt = stack.getTagCompound();
-					if (nbt == null)
-						return;
-					
-					ModelPartConcealer modelPartConcealer = ModelPartConcealer.loadFromNBT(nbt);
-					if (modelPartConcealer == null)
-						modelPartConcealer = new ModelPartConcealer();
-					
-					modelPartConcealer.addOrRemove(message.value, message.isOverlay, message.remove);
-					modelPartConcealer.saveToNBT(nbt);
-					player.inventoryContainer.detectAndSendChanges();
-					IChiseledArmorSlotsHandler cap = ChiseledArmorSlotsHandler.getCapability(player);
-					if (cap != null)
-						cap.onContentsChanged(message.armorType.getSlotIndex(message.indexArmorSet));
-				}
-			});
-			return null;
-		}
-		
+		super.write(buffer);
+		buffer.writeBoolean(overlay);
+		buffer.writeBoolean(remove);
 	}
-	
+
+	@Override
+	public void read(FriendlyByteBuf buffer)
+	{
+		super.read(buffer);
+		overlay = buffer.readBoolean();
+		remove = buffer.readBoolean();
+	}
+
+	@Override
+	public void server(ServerPlayer player)
+	{
+		ItemStack stack = armorStack(player);
+		if (stack.isEmpty())
+			return;
+
+		CompoundTag nbt = ItemStackHelper.getNBTOrNew(stack);
+		ModelPartConcealer concealer = ModelPartConcealer.loadFromNBT(nbt);
+		if (concealer == null)
+			concealer = new ModelPartConcealer();
+		concealer.addOrRemove(value, overlay, remove);
+		concealer.saveToNBT(nbt);
+		ItemStackHelper.setNBT(stack, nbt);
+		syncEditedStack(player, stack);
+	}
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
+	{
+		return TYPE;
+	}
 }

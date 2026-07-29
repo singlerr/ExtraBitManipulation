@@ -1,0 +1,14 @@
+{
+  "itemGroup.extrabitmanipulation": "Zusätzliche Stückchenmanipulation",
+  "item.extrabitmanipulation.diamond_nugget": "Diamantnugget",
+  "item.extrabitmanipulation.bit_wrench": "Stückchenschraubenschlüssel",
+  "item.extrabitmanipulation.sculpting_loop": "Gebogener Skulpturdraht",
+  "item.extrabitmanipulation.sculpting_square": "Gerader Skulpturdraht",
+  "item.extrabitmanipulation.sculpting_spade_curved": "Gebogener Skulpturspaten",
+  "item.extrabitmanipulation.sculpting_spade_squared": "Flacher Skulpturspaten",
+  "item.extrabitmanipulation.bit_wrench_head": "Stückchenschraubenschlüssel-Kopf",
+  "item.extrabitmanipulation.sculpting_loop_head": "Gebogener Skulpturdrahtkopf",
+  "item.extrabitmanipulation.sculpting_square_head": "Gerader Skulpturdrahtkopf",
+  "item.extrabitmanipulation.sculpting_spade_curved_head": "Gebogener Skulpturspatenkopf",
+  "item.extrabitmanipulation.sculpting_spade_squared_head": "Flacher Skulpturspatenkopf"
+}

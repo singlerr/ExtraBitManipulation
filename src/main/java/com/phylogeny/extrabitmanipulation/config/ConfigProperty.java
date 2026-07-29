@@ -12,6 +12,13 @@ public class ConfigProperty extends ConfigNamed
 		super(itemName);
 		this.takesDamageDefault = takesDamageDefault;
 		this.maxDamageDefault = maxDamageDefault;
+		apply(takesDamageDefault, maxDamageDefault);
+	}
+
+	public void apply(boolean takesDamage, int maxDamage)
+	{
+		this.takesDamage = takesDamage;
+		this.maxDamage = maxDamage;
 	}
 	
 	public boolean getTakesDamageDefault()

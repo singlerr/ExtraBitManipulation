@@ -1,97 +1,87 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import javax.annotation.Nullable;
-
 import com.phylogeny.extrabitmanipulation.armor.DataChiseledArmorPiece;
-import com.phylogeny.extrabitmanipulation.armor.capability.ChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.armor.capability.IChiseledArmorSlotsHandler;
-import com.phylogeny.extrabitmanipulation.client.GuiHelper;
-import com.phylogeny.extrabitmanipulation.client.gui.armor.GuiChiseledArmor;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
-import com.phylogeny.extrabitmanipulation.init.RenderLayersExtraBitManipulation;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor.ArmorType;
 import com.phylogeny.extrabitmanipulation.reference.NBTKeys;
-
-import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 public abstract class PacketChangeChiseledArmorList extends PacketArmorSlotInt
 {
-	protected int armorItemIndex, selectedEntry;
+	protected int armorItemIndex;
+	protected int selectedEntry;
 	protected boolean refreshLists;
-	protected NBTTagCompound nbt = new NBTTagCompound();
-	
-	public PacketChangeChiseledArmorList() {}
-	
-	public PacketChangeChiseledArmorList(NBTTagCompound nbt, ArmorType armorType, int indexArmorSet,
-			int partIndex, int armorItemIndex, int selectedEntry, boolean refreshLists, @Nullable EntityPlayer player)
+	protected CompoundTag nbt;
+
+	protected PacketChangeChiseledArmorList(CompoundTag nbt, ArmorType armorType, int armorSet,
+			int partIndex, int armorItemIndex, int selectedEntry, boolean refreshLists)
 	{
-		super(armorType, indexArmorSet, partIndex);
-		this.nbt = nbt;
+		super(armorType, armorSet, partIndex);
+		this.nbt = nbt.copy();
 		this.armorItemIndex = armorItemIndex;
 		this.selectedEntry = selectedEntry;
 		this.refreshLists = refreshLists;
-		if (indexArmorSet > 0 && player instanceof EntityPlayerMP)
-		{
-			IChiseledArmorSlotsHandler cap = ChiseledArmorSlotsHandler.getCapability(player);
-			if (cap != null)
-				cap.markSlotDirty(armorType.getSlotIndex(indexArmorSet));
-		}
 	}
-	
-	@Override
-	public void toBytes(ByteBuf buffer)
+
+	protected PacketChangeChiseledArmorList(FriendlyByteBuf buffer)
 	{
-		super.toBytes(buffer);
-		ByteBufUtils.writeTag(buffer, nbt);
-		buffer.writeInt(armorItemIndex);
-		buffer.writeInt(selectedEntry);
-		buffer.writeBoolean(refreshLists);
-	}
-	
-	@Override
-	public void fromBytes(ByteBuf buffer)
-	{
-		super.fromBytes(buffer);
-		nbt = ByteBufUtils.readTag(buffer);
+		super(buffer);
+		nbt = buffer.readNbt();
+		if (nbt == null)
+			nbt = new CompoundTag();
 		armorItemIndex = buffer.readInt();
 		selectedEntry = buffer.readInt();
 		refreshLists = buffer.readBoolean();
 	}
-	
-	protected NBTTagCompound getData(NBTTagCompound nbt, boolean serverSide)
+
+	@Override
+	public void write(FriendlyByteBuf buffer)
 	{
-		NBTTagCompound data = ItemStackHelper.getArmorData(nbt);
-		if (!serverSide)
-			RenderLayersExtraBitManipulation.removeFromRenderMaps(data);
-		
-		return data;
+		super.write(buffer);
+		buffer.writeNbt(nbt);
+		buffer.writeInt(armorItemIndex);
+		buffer.writeInt(selectedEntry);
+		buffer.writeBoolean(refreshLists);
 	}
-	
-	protected void initData(final PacketChangeChiseledArmorList message, ItemStack stack)
+
+	@Override
+	public void read(FriendlyByteBuf buffer)
 	{
-		NBTTagCompound nbt = ItemStackHelper.getNBTOrNew(stack);
-		if (nbt.hasKey(NBTKeys.ARMOR_DATA))
-			return;
-		
-		new DataChiseledArmorPiece(message.armorType).saveToNBT(nbt);
-		stack.setTagCompound(nbt);
+		super.read(buffer);
+		nbt = buffer.readNbt();
+		if (nbt == null)
+			nbt = new CompoundTag();
+		armorItemIndex = buffer.readInt();
+		selectedEntry = buffer.readInt();
+		refreshLists = buffer.readBoolean();
 	}
-	
-	protected void finalizeDataChange(PacketChangeChiseledArmorList message, ItemStack stack, NBTTagCompound nbt,
-			NBTTagCompound data, boolean serverSide, boolean isArmorItem, boolean scrollToEnd, int glListRemovalIndex)
+
+	protected final boolean hasValidListTarget()
 	{
-		nbt.setTag(NBTKeys.ARMOR_DATA, data);
-		stack.setTagCompound(nbt);
-		if (serverSide)
-			return;
-		
-		if (message.refreshLists && GuiHelper.getOpenGui() instanceof GuiChiseledArmor)
-			((GuiChiseledArmor) GuiHelper.getOpenGui()).refreshListsAndSelectEntry(message.selectedEntry, isArmorItem, scrollToEnd, glListRemovalIndex);
+		return hasValidArmorTarget() && armorType != null
+				&& value >= 0 && value < armorType.getMovingpartCount();
 	}
-	
+
+	protected final CompoundTag initializeAndGetRoot(ItemStack stack)
+	{
+		CompoundTag root = ItemStackHelper.getNBTOrNew(stack);
+		if (!root.contains(NBTKeys.ARMOR_DATA))
+			new DataChiseledArmorPiece(armorType).saveToNBT(root);
+		return root;
+	}
+
+	protected final CompoundTag getArmorData(CompoundTag root)
+	{
+		return ItemStackHelper.getArmorData(root);
+	}
+
+	protected final void finishChange(Player player, ItemStack stack, CompoundTag root, CompoundTag data)
+	{
+		root.put(NBTKeys.ARMOR_DATA, data);
+		ItemStackHelper.setNBT(stack, root);
+		syncEditedStack(player, stack);
+	}
 }

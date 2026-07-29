@@ -1,61 +1,57 @@
 package com.phylogeny.extrabitmanipulation.packet;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.IThreadListener;
-import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
 import com.phylogeny.extrabitmanipulation.helper.BitToolSettingsHelper.ArmorCollectionData;
 import com.phylogeny.extrabitmanipulation.helper.ItemStackHelper;
 import com.phylogeny.extrabitmanipulation.item.ItemChiseledArmor;
+import com.phylogeny.extrabitmanipulation.network.ModPacket;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
 
-public class PacketCollectArmorBlocks implements IMessage
+public final class PacketCollectArmorBlocks extends ModPacket
 {
-	private ArmorCollectionData collectionData = new ArmorCollectionData();
-	
-	public PacketCollectArmorBlocks() {}
-	
+	public static final CustomPacketPayload.Type<PacketCollectArmorBlocks> TYPE = type("collect_armor_blocks");
+	public static final StreamCodec<RegistryFriendlyByteBuf, PacketCollectArmorBlocks> STREAM_CODEC =
+			CustomPacketPayload.codec(PacketCollectArmorBlocks::write, PacketCollectArmorBlocks::new);
+
+	private ArmorCollectionData collectionData;
+
 	public PacketCollectArmorBlocks(ArmorCollectionData collectionData)
 	{
 		this.collectionData = collectionData;
 	}
-	
+
+	private PacketCollectArmorBlocks(FriendlyByteBuf buffer)
+	{
+		collectionData = new ArmorCollectionData();
+		collectionData.fromBytes((RegistryFriendlyByteBuf) buffer);
+	}
+
 	@Override
-	public void toBytes(ByteBuf buffer)
+	public void write(FriendlyByteBuf buffer)
 	{
-		collectionData.toBytes(buffer);
+		collectionData.toBytes((RegistryFriendlyByteBuf) buffer);
 	}
-	
+
 	@Override
-	public void fromBytes(ByteBuf buffer)
+	public void read(FriendlyByteBuf buffer)
 	{
-		collectionData.fromBytes(buffer);
+		collectionData = new ArmorCollectionData();
+		collectionData.fromBytes((RegistryFriendlyByteBuf) buffer);
 	}
-	
-	public static class Handler implements IMessageHandler<PacketCollectArmorBlocks, IMessage>
+
+	@Override
+	public void server(ServerPlayer player)
 	{
-		@Override
-		public IMessage onMessage(final PacketCollectArmorBlocks message, final MessageContext ctx)
-		{
-			IThreadListener mainThread = (WorldServer) ctx.getServerHandler().player.world;
-			mainThread.addScheduledTask(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					EntityPlayer player = ctx.getServerHandler().player;
-					ItemStack stack = player.getHeldItemMainhand();
-					if (ItemStackHelper.isChiseledArmorStack(stack))
-						ItemChiseledArmor.collectArmorBlocks(player, message.collectionData);
-				}
-			});
-			return null;
-		}
-		
+		if (ItemStackHelper.isChiseledArmorStack(player.getMainHandItem()))
+			ItemChiseledArmor.collectArmorBlocks(player, collectionData);
 	}
-	
+
+	@Override
+	public Type<? extends CustomPacketPayload> type()
+	{
+		return TYPE;
+	}
 }

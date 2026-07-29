@@ -1,6 +1,6 @@
 {
-    "parent": "item/generated",
+    "parent": "minecraft:item/generated",
     "textures": {
-        "layer0": "extrabitmanipulation:items/sculpting_spade_squared_head"
+        "layer0": "extrabitmanipulation:item/sculpting_spade_squared_head"
     }
 }

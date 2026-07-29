@@ -1,0 +1,6 @@
+{
+  "type": "extrabitmanipulation:chiseled_armor",
+  "input": "extrabitmanipulation:chiseled_boots_iron",
+  "output": "minecraft:iron_boots",
+  "bit_cost": 272
+}
